@@ -2,7 +2,6 @@
 # uat-sdr-metrics.sh [--control]: READ-ONLY reader of the SDR guard's SHADOW counters on UAT (SBDEV-4131 AC-2).
 #
 # Every request it can make (nothing else, and it never writes to the WMS):
-# Every curl starts with -q, so no ~/.curlrc (verbose/trace/location) can leak the token or password.
 #   GET  https://wms-api.uat.sbo.li/api/public/version and /api/public/authConfig?key=<key>
 #   POST https://<host>.uat.sbo.li/realms/<realm>/protocol/openid-connect/token   (Keycloak password grant; host pinned)
 #   GET  /actuator/metrics/jvm.threads.live                                      (auth probe: a meter that must exist)
@@ -16,6 +15,9 @@
 #   serves all four tenants, so a non-zero would_deny says THAT a ruled type would be refused somewhere, not for
 #   whom. Attributing it needs the "SHADOW: would deny" log lines (tenant in the tenantId MDC field).
 #   Counters are JVM-local and reset on every UAT deploy: read before each deploy and sum.
+#
+# Every curl starts with -q --proto =https: no ~/.curlrc (verbose/trace/location) can leak the token or
+# password, and no non-HTTPS scheme is followed. Proxy/CA env vars (HTTPS_PROXY, CURL_CA_BUNDLE) still apply.
 #
 # Credentials: ~/.config/wms-dev-probe/uat-credentials, owned by you, mode 600, parsed (never sourced).
 # Keys: WMS_UAT_USER, WMS_UAT_PASSWORD (an ADMIN / wms_admin user), optional WMS_UAT_KEY (default wsl-wineco),
@@ -65,7 +67,7 @@ HDR=$(mktemp "$STATE/uathdr.XXXXXX") || exit 2
 trap 'rm -f "$HDR"' EXIT
 
 # --- token (same shape as token.sh, but the Keycloak host must be *.uat.sbo.li) ---
-CFG=$(curl -q -s --max-time 10 "$HOST/api/public/authConfig?key=$KEY")
+CFG=$(curl -q --proto =https -s --max-time 10 "$HOST/api/public/authConfig?key=$KEY")
 jq -e '.authServerUrl and .realm and .clientId' >/dev/null 2>&1 <<<"$CFG" || { echo "UAT authConfig for '$KEY' failed (network, or unknown key)" >&2; exit 1; }
 KC=$(jq -r .authServerUrl <<<"$CFG"); REALM=$(jq -r .realm <<<"$CFG"); CLIENT=$(jq -r .clientId <<<"$CFG")
 python3 -I - "$KC" <<'EOF' || { echo "refusing: Keycloak URL '$KC' is not https://<host>.uat.sbo.li" >&2; exit 2; }
@@ -76,7 +78,7 @@ ok = raw == raw.strip() and u.scheme == 'https' and u.port in (None, 443) and no
 sys.exit(0 if ok else 1)
 EOF
 [[ "$REALM" =~ ^[A-Za-z0-9_-]+$ ]] && [[ "$CLIENT" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "refusing: odd realm/client" >&2; exit 2; }
-RESP=$(printf '%s' "$PW" | curl -q -s --max-time 15 -X POST "${KC%/}/realms/$REALM/protocol/openid-connect/token" \
+RESP=$(printf '%s' "$PW" | curl -q --proto =https -s --max-time 15 -X POST "${KC%/}/realms/$REALM/protocol/openid-connect/token" \
   --data-urlencode grant_type=password --data-urlencode "client_id=$CLIENT" \
   --data-urlencode "username=$U" --data-urlencode "password@-")
 unset PW
@@ -106,7 +108,7 @@ get() {  # $1 = path. Sets GET_BODY / GET_CODE. Returns 0 on 200; 1 on a 404 wit
     *) echo "refusing path $p" >&2; return 4;;
   esac
   GET_CODE=000
-  out=$(curl -q -s --max-time 30 -w '\n%{http_code}' -H "@$HDR" -H "X-Tenant-ID: $TEN" -H "facility_code: $FAC" "$HOST$p") || return 2
+  out=$(curl -q --proto =https -s --max-time 30 -w '\n%{http_code}' -H "@$HDR" -H "X-Tenant-ID: $TEN" -H "facility_code: $FAC" "$HOST$p") || return 2
   case "$out" in *$'\n'*) GET_CODE=${out##*$'\n'}; GET_BODY=${out%$'\n'*};; *) GET_CODE=$out; GET_BODY="";; esac
   [[ "$GET_CODE" =~ ^[0-9]{3}$ ]] || GET_CODE=000      # no status line at all = transport failure, never a blank code
   case "$GET_CODE" in
@@ -118,7 +120,7 @@ get() {  # $1 = path. Sets GET_BODY / GET_CODE. Returns 0 on 200; 1 on a 404 wit
 
 FAIL=0
 ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-ver=$(curl -q -s --max-time 10 "$HOST/api/public/version" | jq -r '.self.version // empty' 2>/dev/null); [ -n "$ver" ] || ver="(version unreadable)"
+ver=$(curl -q --proto =https -s --max-time 10 "$HOST/api/public/version" | jq -r '.self.version // empty' 2>/dev/null); [ -n "$ver" ] || ver="(version unreadable)"
 row() { if printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$ts" "$ver" "$@" | tee -a "$OUTF"; then :; else echo "could not append to $OUTF" >&2; FAIL=1; fi; }
 err() { echo "ERROR: $*" >&2; FAIL=1; }
 
