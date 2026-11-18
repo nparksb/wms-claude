@@ -1,6 +1,6 @@
 ---
 name: wms-dev-probe
-description: Run a manual/dev test of WMS v2 changes against the DEV environment (wms-api.dev.sbo.li, tenant wineco/wsl, DB dev_wh01_om1) — token, API calls, SQL, seeding test data, and proving the data was restored. Use when the user says "test on dev", "test the PRs with <user>", "run the manual test plan", "dev test SBDEV-####", or a plan's manual-test section is next after wms-merge. Dev only: the scripts refuse any other host or DB.
+description: Run a manual/dev test of WMS v2 changes against the DEV environment (wms-api.dev.sbo.li, tenant wineco/wsl, DB dev_wh01_om1) — token, API calls, SQL, seeding test data, and proving the data was restored. Use when the user says "test on dev", "test the PRs with <user>", "run the manual test plan", "dev test SBDEV-####", or a plan's manual-test section is next after wms-merge. Dev only, with one read-only UAT exception (uat-sdr-metrics.sh, SBDEV-4131): every other script refuses any other host or DB.
 ---
 
 # wms-dev-probe
