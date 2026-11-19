@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# api.sh METHOD PATH [JSON]: call the DEV WMS v2 API as the cached token's user.
+# api.sh METHOD PATH [JSON|-]: call the DEV WMS v2 API as the cached token's user.
 # Sends X-Tenant-ID + facility_code. Prints the body, then "HTTP <code>".
 # Exit: 0 = 2xx; 1 = any other HTTP status; 2 = usage/transport failure (HTTP 000).
 #   ⚠ StockUnitController-style endpoints answer a business error as HTTP 200 + {"errors":[...]}, which
@@ -12,6 +12,9 @@
 set +x; set -uo pipefail
 . "$(dirname "$0")/env.sh" || exit 2
 M=${1:?usage: api.sh METHOD PATH [JSON]}; P=${2:?usage}; B=${3-}
+# JSON '-' reads the body from stdin, so a body holding a secret (a probe user's throwaway password) never
+# reaches argv (SBDEV-4148 M2).
+if [ "$B" = - ]; then B=$(cat) || exit 2; [ -n "$B" ] || { echo 'api.sh: empty body on stdin' >&2; exit 2; }; fi
 case "$P" in /*) ;; *) echo "PATH must start with /" >&2; exit 2;; esac
 PUBLIC=0; case "$P" in /api/public/*) PUBLIC=1;; esac
 call() {
