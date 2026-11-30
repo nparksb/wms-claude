@@ -160,7 +160,7 @@ try:
         except ValueError: v = None
         return v if v is not None and math.isfinite(v) and v >= 0 else None
     start, up = gauge("process_start_time_seconds"), gauge("process_uptime_seconds")
-    app = re.search(r"^application_ready_time_seconds\{[^}\n]*main_application_class=\"net\.aim_ai\.wms\.StartApplication\"", text, re.M)
+    app = re.search(r"^application_ready_time_seconds\{[^}\n]*main_application_class=\"net\.(?:siteboss|aim_ai)\.wms\.StartApplication\"", text, re.M)
     samples = [l for l in text.split("\n") if l and not l.startswith("#")]
     last = NAME.match(samples[-1]) if samples else None
     # Micrometer writes metric families in name order, so a body cut before or inside the SDR block ends on a name

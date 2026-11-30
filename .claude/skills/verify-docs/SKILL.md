@@ -17,7 +17,7 @@ Audit the `sbdocs/` vault for documentation drift against the code. Produces a r
 One of:
 
 - **PR diff**: user provides a branch name, commit range, or `git diff` output.
-- **Explicit file list**: `verify-docs src/main/java/net/aim_ai/wms/service/CustomerorderService.java`.
+- **Explicit file list**: `verify-docs src/main/java/net/siteboss/wms/service/CustomerorderService.java`.
 - **Empty input**: audit ALL docs against current staleness thresholds (no file-change filter).
 
 If the user says "verify docs" with no arguments, default to the empty-input audit.
@@ -44,7 +44,7 @@ Skip to step 3.
 
 For each changed file:
 
-1. Extract the filename and relative path fragments (e.g., `CustomerorderService.java`, `service/CustomerorderService`, `v2/wms2-api/src/main/java/net/aim_ai/wms/service/CustomerorderService.java`).
+1. Extract the filename and relative path fragments (e.g., `CustomerorderService.java`, `service/CustomerorderService`, `v2/wms2-api/src/main/java/net/siteboss/wms/service/CustomerorderService.java`). ⚠ v2's root package was renamed from `net/aim_ai/wms` to `net/siteboss/wms` by SBDEV-4228, and docs written before it still cite the old path: grep for the `service/CustomerorderService` fragment, not the full path.
 2. Grep `sbdocs/3-Resources/` for any doc that mentions one of these fragments:
    ```
    rg -l "<filename or fragment>" sbdocs/3-Resources/
@@ -129,7 +129,7 @@ Report only. If the user wants to update a doc, they ask a follow-up ("update th
 - **A changed constant** in `WmsConstants.java` is high-signal — state-machine catalog, sysprop catalog, and role matrix should all be checked.
 - **A new `@Transactional` site** → transaction-osiv-boundary-map §7 (REQUIRES_NEW inventory) may need re-count.
 - **A new `@Scheduled` method** → scheduled-jobs catalog §1 overview (two infra jobs claim) becomes stale immediately.
-- **A new entity class** in `v2/wms2-api/src/main/java/net/aim_ai/wms/model/` → landlord-vs-tenant-entity-map counts change.
+- **A new entity class** in `v2/wms2-api/src/main/java/net/siteboss/wms/model/` → landlord-vs-tenant-entity-map counts change.
 - **Changes in both `v1/wms-api` AND `v2/wms2-api`** → delta doc probably needs review; flag with extra priority.
 
 ## Output constraints
