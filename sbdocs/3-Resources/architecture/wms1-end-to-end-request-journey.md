@@ -18,9 +18,12 @@ tags:
   - auth
   - wms1
   - request-journey
+reference_only: 2026-11-28
 ---
 
 # WMS v1 — End-to-End Request Journey
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. For current behaviour read the `wms2-` counterpart.
 
 **Scope:** The full path an HTTP request takes from browser/OMS client → `v1/wms-api` → PostgreSQL and back — filter chain, security, controller dispatch, service, repository, transaction commit, response serialization · **Version:** v1
 **Owner:** Nam Park · **Last verified:** 2026-04-27

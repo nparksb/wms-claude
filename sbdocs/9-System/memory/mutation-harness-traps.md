@@ -472,3 +472,23 @@ baseline then printed BUILD SUCCESS with **1 failure** (a new lock-order unit te
 and every unit-lane mutant verdict was graded against that red baseline; a reviewer caught it from the log.
 **How to apply:** parse the baseline's `Tests run:` totals and abort the loop unless every lane says
 `Failures: 0, Errors: 0`; never read BUILD SUCCESS as green under `failure.ignore`.
+
+## Dependency-version mutants (pom.xml) — two silent lies (SBDEV-3172, 2026-11-26)
+
+PIT cannot mutate a `<*.version>`, so version-floor rails are mutated by hand-editing `pom.xml`.
+Both of these produced a "SURVIVED" that was not a survivor:
+
+- **A version that does not exist fails dependency resolution, and the tests never run.** Tomcat
+  skipped **10.1.58** (Central has 10.1.57 → 10.1.59). Setting it gave `BUILD FAILURE` on a 401 from
+  `repo.spring.io`, and a `grep` for `^[ERROR]   ` test lines printed nothing — which read as "mutant
+  survived". **Pick mutant versions from `maven-metadata.xml`, and require a `Tests run:` line in every
+  mutant's output before reading its verdict** (print `!!! NO TESTS RAN` otherwise).
+- **A string-anchored insert can land inside an XML comment.** The first `<dependencyManagement>` in
+  wms2-api's `pom.xml` is in a comment (~line 377); the real element is near the end. The pin went into
+  the comment, `-webmvc` still resolved 4.5.13, and the rail stayed green. **Prove the mutant took:**
+  run `dependency:list` under the mutant and check the coordinate actually moved before trusting green
+  or red. Anchor on the indented element (`"\n    <dependencyManagement>\n"`, asserted unique).
+
+Also from the same run: a mutant that breaks the *helper* (string compare instead of numeric) survived
+every instance rail, because no resolved version that day differed from its floor only in a multi-digit
+component. Instance rails need a direct unit test of the grading logic with the hard cases.

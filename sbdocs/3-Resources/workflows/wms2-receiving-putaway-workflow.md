@@ -105,7 +105,7 @@ Three things to hold in mind:
 | `AdviceService.close(Advice, Principal)` | `AdviceService.java:299` | Regular advice finalize; **REGULAR type only** (any other type → `BusinessException("Close inbound BOL not allowed for type …")`) and only from `OPEN` (`CREATED`/`PROCESSING`/`CLOSED`/`FINISHED`/`CANCELLED` → `"Not allowed in state=…"`); enqueues `WEBSERVICE_CLOSE_ADVICE` on the outbox |
 | `AdviceService.acceptTransferAdvice(...)` | `AdviceService.java:399` | Transfer-type advice accept (**TRANSFER type only**, from `CREATED`/`OPEN`; refuses a short delivery unless `allowshortdelivery`); enqueues `WEBSERVICE_ACCEPT_TRANSFER` on the outbox |
 | `AdviceService.acceptHubAndSpokeAdvice(...)` | `AdviceService.java:172` | Hub-and-spoke accept; enqueues `WEBSERVICE_ACCEPT_HUB_AND_SPOKE` on the outbox; creates `Unitload`, `CustomerorderBatch`, `Customerorder` in the same TX |
-| `AdviceRestController.reopen(...)` | `AdviceRestController.java:991` | **NOT IMPLEMENTED** — throws `RuntimeException("method not supported")`. See §9 item 3. |
+| `AdviceRestController.reopen(...)` | `AdviceRestController.java:989-990` (tombstone comment) | **REMOVED by SBDEV-4115 (`6643b378`)** — formerly threw `RuntimeException("method not supported")`. See §9 item 3. |
 
 All three state-writing methods: `@Transactional(value="tenantTransactionManager", rollbackFor={BusinessException, FacadeException})`.
 
@@ -117,15 +117,15 @@ The core inbound operation at `ReceivingService.java:353-675` (`@Transactional(t
 
 ### 4.1 Preconditions
 
-- The `Adviceposition` is row-locked (`findByIdForUpdate`, `:418`) and `Adviceposition.state == OPEN` (`:421`) AND `Advice.state == OPEN` (`:439`), else `unexpectedStateFound`. (`AdviceService.close` itself rejects every non-OPEN state, including `CREATED`.)
-- The printer answers: `printService.isPrintAvailable(printer.getAddress())` (`:386`) — an unavailable printer refuses the whole receive (`"Printer not available. Cannot process receiving."`), even when no label will be printed.
-- `amountBottles`, `amountBottlesPerCase`, `amountCases` ≥ 1 and `amountCases` ≤ sysprop `MAXIMUM_RECEIVING_DURING_INBOUND` (`:399-415`, an unguarded `Integer.parseInt`); unless `advice.allowoverdelivery`, received + new ≤ notified (`:446-454`).
-- A carrier (`storeOnCarrier`) must be at `InboundWorkstation`, or parked by `unassignPallet` at `PutAwayLane`/`EmptyPallets`, in which case it is brought back (`returnToInboundWorkstation`, SBDEV-3615, `:465-477`, `:1045`); anywhere else → `carrierNotAtWorkstation`.
-- A `Goodsreceipt` header exists for the advice, or is created on first receive (`:484-504`).
-- Pallet / cart label matches regex `STRING_PATTERN_INBOUND_PALLET` (default `CART-\d{4}|IN-\d{6}`), validated by `verifyPalletOrCartLabel` at `ReceivingService.java:946-958`.
-  ⚠ **Updated 2026-08-25 for SBDEV-3004.** The stated default is now actually applied in code: `getSysvalue` returns the raw repository result, so a tenant with no `STRING_PATTERN_INBOUND_PALLET` row previously produced `label.matches(null)` → NPE. `verifyPalletOrCartLabel` now falls back to `WmsConstants.SYSTEM_PROPERTY_STRING_PATTERN_INBOUND_PALLET_DEFAULT_VALUE` when the row is absent or blank. Measured across WineCo dev, four UAT tenants and Hydra prd, the key is seeded everywhere, so this is a guard rather than a fix for an observed failure. Same commit also added the missing `verifyPalletOrCartLabel` call to `unassignPallet` (now `:1085`, inside the method at `:1072`; it validated nothing before) and made `updatePallet` (`:1007`) the transaction boundary for the unassign→assign pair. Re-anchored 2026-11-11.
+- The `Adviceposition` is row-locked (`findByIdForUpdate`, `:427`) and `Adviceposition.state == OPEN` (`:430`) AND `Advice.state == OPEN` (`:448`), else `unexpectedStateFound`. (`AdviceService.close` itself rejects every non-OPEN state, including `CREATED`.)
+- The printer answers: `printService.isPrintAvailable(printer.getAddress())` (`:387`) — an unavailable printer refuses the whole receive (`"Printer not available. Cannot process receiving."`), even when no label will be printed.
+- `amountBottles`, `amountBottlesPerCase`, `amountCases` ≥ 1 and `amountCases` ≤ sysprop `MAXIMUM_RECEIVING_DURING_INBOUND` (`:399-415`, an unguarded `Integer.parseInt`); unless `advice.allowoverdelivery`, received + new ≤ notified (`:455-463`).
+- A carrier (`storeOnCarrier`) must be at `InboundWorkstation`, or parked by `unassignPallet` at `PutAwayLane`/`EmptyPallets`, in which case it is brought back (`returnToInboundWorkstation`, SBDEV-3615, `:474-486`, `:1093`); anywhere else → `carrierNotAtWorkstation`.
+- A `Goodsreceipt` header exists for the advice, or is created on first receive (`:496-511`).
+- Pallet / cart label matches regex `STRING_PATTERN_INBOUND_PALLET` (default `CART-\d{4}|IN-\d{6}`), validated by `verifyPalletOrCartLabel` at `ReceivingService.java:994-1006`.
+  ⚠ **Updated 2026-08-25 for SBDEV-3004.** The stated default is now actually applied in code: `getSysvalue` returns the raw repository result, so a tenant with no `STRING_PATTERN_INBOUND_PALLET` row previously produced `label.matches(null)` → NPE. `verifyPalletOrCartLabel` now falls back to `WmsConstants.SYSTEM_PROPERTY_STRING_PATTERN_INBOUND_PALLET_DEFAULT_VALUE` when the row is absent or blank. Measured across WineCo dev, four UAT tenants and Hydra prd, the key is seeded everywhere, so this is a guard rather than a fix for an observed failure. Same commit also added the missing `verifyPalletOrCartLabel` call to `unassignPallet` (now `:1133`, inside the method at `:1120`; it validated nothing before) and made `updatePallet` (`:1055`) the transaction boundary for the unassign→assign pair. Re-anchored 2026-11-11.
 
-### 4.2 Core loop (the `while (amountBottles > 0)` loop, `ReceivingService:591`)
+### 4.2 Core loop (the `while (amountBottles > 0)` loop, `ReceivingService:601`)
 
 **Updated 2026-08-10 for SBDEV-2732 (wms2-api PR #139) — MERGED 2026-08-11; this is shipped behaviour.** `putAwayLocation` is no
 longer `itemdata.putawaylocation_id`. It is resolved through a **four-tier hierarchy** ONCE above the
@@ -170,7 +170,7 @@ for each case being received on the adviceposition:
 
 The loop runs once per case (`amountBottlesPerCase` drives the divisor). Each iteration creates: 1 `Unitload` + 1 `Stockunit` + 1 `Stockrecord` (via `createStockUnit`) + 1 `Goodsreceiptposition` row.
 
-Pessimistic-write lock on the `Adviceposition` row (`:418`, taken once before the loop) guards against concurrent receivers doing the same case twice. The `carrier == null` fork is at `:621`; the pick-face gate at `:570-575`; `requireCompatible` at `:578-579` (carrier branch only logs, `:580-586`).
+Pessimistic-write lock on the `Adviceposition` row (`:427`, taken once before the loop) guards against concurrent receivers doing the same case twice. The `carrier == null` fork is at `:640`; the pick-face gate at `:577-582`; `requireCompatible` at `:585-586` (carrier branch only logs, `:587-593`).
 
 **The resolution is per-RECEIPT, not per-case** — the SKU, merchant and unit-load type are identical for
 every case in the loop, and a bad destination fails before any unit load exists. `GET
@@ -178,7 +178,7 @@ every case in the loop, and a bad destination fails before any unit load exists.
 including a `divertedTo` field when the gate retargets it, so the screen and the placement cannot
 disagree.
 
-### 4.3 OMS stock-change gate (`ReceivingService:646-666`)
+### 4.3 OMS stock-change gate (`ReceivingService:665-685`)
 
 ```java
 if (advice.getType() == REGULAR) {
@@ -194,7 +194,7 @@ messageService.sendStockChangeMessage(list);
 ```
 
 - `INBOUND_UPDATE_STOCK_IMMEDIATELY` (default `true`) — when true, every REGULAR receive fires a stock-change message. When false, no message is sent during receive (OMS catches up via the nightly `StockSummaryExportJob`).
-- RETURN advices **always** fire a stock-change message regardless of the sysprop. TRANSFER advices send none (the `case AdviceType.TRANSFER` is empty, `:659-661`).
+- RETURN advices **always** fire a stock-change message regardless of the sysprop. TRANSFER advices send none (the `case AdviceType.TRANSFER` is empty, `:678-680`).
 
 ### 3.5 RETURN auto-receive at advice-create time (SBDEV-2778, supersedes SBDEV-2236)
 
@@ -212,7 +212,7 @@ order is load-bearing:
 | `validate(dto)` | printer + boxtype + amount + SKU resolution, then ONE CUPS reachability probe | Runs **before** `adviceRepository.save(...)`. `create()` is not `@Transactional`, so a rejection after the save would commit an orphan OPEN advice holding `externalid=RETURN{parcel_id}`, and every OMS retry would then fail the duplicate guard — the return becomes unrecoverable without DB surgery |
 | `bind(validated, savedAdvice, savedPositions)` | zips validated lines to persisted position ids **positionally** | Keying by `externalid` collapses two positions that share a `reference_id` (the duplicate checks are on SKU, not reference_id) |
 | `execute(plan)` | per-position `receiveGoods(…, printLabel=false)`, each in its own tenant tx; then the damage pass (SBDEV-1512, `applyDamage` → `setLockDamaged`, only for lines with a damaged amount); run as the `oms_integration` principal when that row exists. A failure on position K returns `PARTIAL` (the advice stays OPEN, positions 1..K-1 stay committed, `ReturnAdviceAutoReceiveService:786-822`); a damage failure returns `DAMAGE_FAILED` but the advice is still finished | Deliberately NOT wrapped in an outer transaction: it would hold one connection across all N CUPS round-trips, batch all N STOCK_UPDATEs onto one commit, and poison the outer tx via `receiveGoods`'s `rollbackFor` |
-| `markFinished(adviceId)` (`:1010-1016`) | both FINISHED flips, in ONE tenant tx, only after every position was received (the damage pass runs first; it is reached on `DAMAGE_FAILED` too, never on `PARTIAL`) | Split commits can leave positions FINISHED with the advice OPEN, which `ReceivingService:439-441` (advice must be `OPEN`) then refuses to dock-receive — a BOL no path can ever receive |
+| `markFinished(adviceId)` (`:1010-1016`) | both FINISHED flips, in ONE tenant tx, only after every position was received (the damage pass runs first; it is reached on `DAMAGE_FAILED` too, never on `PARTIAL`) | Split commits can leave positions FINISHED with the advice OPEN, which `ReceivingService:448-450` (advice must be `OPEN`) then refuses to dock-receive — a BOL no path can ever receive |
 
 **Kill switch:** `RETURN_ADVICE_AUTO_RECEIVE_ACTIVATED`, seeded `'true'` by Flyway `V2.2.09`.
 ⚠ **It is read DEFAULT-ON** — `!"false".equalsIgnoreCase(trimToEmpty(getSysvalue(...)))`, deliberately
@@ -228,7 +228,7 @@ ticket reported. v2 throws instead.
 
 **Per-tenant prerequisites** (any missing one makes every RETURN advice 400, or worse):
 a `processdefault=true` `type='RETURN'` printer; a `boxtype` with `externalid='1'`; a resolvable
-operator user (`ReceivingService:433-434` looks up `SecurityContextUtils.getUserName()`); and the
+operator user (`ReceivingService:442-443` looks up `SecurityContextUtils.getUserName()`); and the
 `MAXIMUM_RECEIVING_DURING_INBOUND` and `WAREHOUSE_NAME` sysprops set.
 ⚠ **Corrected 2026-11-11 — this paragraph described the pre-SBDEV-2778-hardening code.** (a) The operator is
 no longer the shared `anonymous` fallback: `execute` runs under the principal `oms_integration`
@@ -236,9 +236,9 @@ no longer the shared `anonymous` fallback: `execute` runs under the principal `o
 that `mywms_user` row is absent the receive DEGRADES to the shared `anonymous` user (base schema V2.2.00 id=1,
 `SecurityContextUtils.ANONYMOUS`) with a WARN and the counter `wms2.returns.autoreceive.integration_user_missing`
 (`:304-309`, `:715-717`). (b) `WAREHOUSE_NAME` is now guarded: `receiveGoods` reads it through
-`SharedService.requireConfig` (`ReceivingService:515-517`), so a missing value is a `BusinessException`
+`SharedService.requireConfig` (`ReceivingService:522-524`), so a missing value is a `BusinessException`
 (`MissingReceivingConfiguration`), not an NPE. (c) `MAXIMUM_RECEIVING_DURING_INBOUND` is still an unguarded
-`Integer.parseInt` inside `receiveGoods` (`:411`), but `validate` pre-checks it before the advice row commits
+`Integer.parseInt` inside `receiveGoods` (`:412`), but `validate` pre-checks it before the advice row commits
 (`ReturnAdviceAutoReceiveService:282-294`), so a non-numeric value rejects the request instead of burning the
 `RETURN{parcel_id}` externalid.
 
@@ -269,7 +269,7 @@ afterwards (Unit Load → reprint), or it still shows undamaged + damaged.
 
 #### SBDEV-3736 — RETURN receiving changes (**MERGED** to develop 2026-10-15 (PR #518, merge `a05e8998`, PR head `f6445546`; on dev))
 
-Re-verified 2026-11-11 against `origin/develop` `df30fa62`: all six items hold. Anchors: `finishReturnAdviceIfComplete` `ReceivingService:880-929`, called at `:642` and from `GoodsReceiptPositionService:133,141`; `markFinished` `ReturnAdviceAutoReceiveService:1010-1016`; `receiptdate` `ReceivingService:496`; damaged-transfer call `ReturnAdviceAutoReceiveService:1066-1067`; `receivingCode` `GoodsReceiptPositionService:157`; `returnsAudit` `ReportController:464` (window cap `MAX_RETURNS_AUDIT_WINDOW` = 366 days, `:446`).
+Re-verified 2026-11-11 against `origin/develop` `df30fa62`: all six items hold. Anchors: `finishReturnAdviceIfComplete` `ReceivingService:912-977`, called at `:661` and from `GoodsReceiptPositionService:133,141`; `markFinished` `ReturnAdviceAutoReceiveService:1010-1016`; `receiptdate` `ReceivingService:506`; damaged-transfer call `ReturnAdviceAutoReceiveService:1066-1067`; `receivingCode` `GoodsReceiptPositionService:157`; `returnsAudit` `ReportController:466` (window cap `MAX_RETURNS_AUDIT_WINDOW` = 366 days, `:446`).
 
 1. **RETURN advice finishes on an exact match.** `ReceivingService.finishReturnAdviceIfComplete(Advice)` (public, joins the
    caller's tx) runs at the end of `receiveGoods` (`finishReturnAdviceIfComplete(advice);`) and after
@@ -304,7 +304,7 @@ Re-verified 2026-11-11 against `origin/develop` `df30fa62`: all six items hold. 
 
 ### 4.4 Post-commit label print
 
-Label printing goes through `printAfterCommit` (`ReceivingService:763-765`, a `TransactionSynchronizationManager.registerSynchronization`), invoked at `:670-671` only when `printLabel` is true AND sysprop `PRINT_CASE_LABEL` is true, so the printer only fires after the receive commits. If the transaction rolls back, no label is printed — this is the correct behavior. The RETURN auto-receive passes `printLabel=false` and labels through `printReceiveLabels` (`:709`) after its damage pass (§3.5).
+Label printing goes through `printAfterCommit` (`ReceivingService:782-784`, a `TransactionSynchronizationManager.registerSynchronization`), invoked at `:689-690` only when `printLabel` is true AND sysprop `PRINT_CASE_LABEL` is true, so the printer only fires after the receive commits. If the transaction rolls back, no label is printed — this is the correct behavior. The RETURN auto-receive passes `printLabel=false` and labels through `printReceiveLabels` (`:728`) after its damage pass (§3.5).
 
 ---
 
@@ -388,7 +388,7 @@ for (Location loc : candidates) {
 
 FLOWBIN locations are pick-face (fast-moving) — they take priority in the UI. OVERSTOCK absorbs overflow.
 
-**`cases and pallets` (`STORAGE_LOCATION_TYPE_STOCK_RESTRICTION`, `WmsConstants:997`) used to hit
+**`cases and pallets` (`STORAGE_LOCATION_TYPE_STOCK_RESTRICTION`, `WmsConstants:1002`) used to hit
 `default:` here and be silently dropped** — the destination never reached the operator. It is the type
 wineco's club lanes use. It is bucketed with overstock because it takes a **whole unit load**, unlike
 flowbin which merges stock into a resident `PickLocation` UL.
@@ -431,7 +431,7 @@ that gate exactly (§5.2) so a location can never be offered that the scan would
 | `/rest/advice/create` | PUT | `AdviceRestController.java:145` | `List<AdviceDto>` — creates REGULAR or RETURN advices. **RETURN is also received + closed here** unless the kill switch is off (SBDEV-2778, §3.5). Reads `printer_id`, which was accepted-and-discarded before SBDEV-2778 |
 | `/rest/advice/createTransfer` | PUT | `:694` | `BillOfLadingWebServiceDto` — TRANSFER-type advice from OMS |
 | `/rest/advice/createHubAndSpoke` | PUT | `:822` | `BillOfLadingWebServiceDto` with manifest — hub-and-spoke flow |
-| `/rest/advice/reopen` | POST | `AdviceRestController.java:991` | **Throws RuntimeException — not implemented**; removed by SBDEV-4115 (404) ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-11) |
+| `/rest/advice/reopen` | POST | `AdviceRestController.java:989-990` (tombstone comment; was `:991`) | **Removed by SBDEV-4115 (unmapped, 404); formerly threw `RuntimeException`** ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-11) |
 
 ### File import
 
@@ -440,11 +440,11 @@ that gate exactly (§5.2) so a location can never be offered that the scan would
 | `FileImportController` | `POST /v3/import/clients` | 112 | `Client` entities (supports receiving flow by seeding clients) |
 | `FileImportController` | `POST /v3/import/inbound-bols` | 439 | `Advice` rows from a file (REGULAR and RETURN only, `:488`; RETURN via file import is NOT auto-received, §3) — row added 2026-11-11 |
 | `FileImportController` | `POST /v3/import/locations` | 169 | `Location`, `LocationArea`, `LocationRack`, `LocationRackRow` |
-| `ReceivingController` | `POST /v3/receiving/createPallet` | 298 | `Unitload` (pallet at INBOUND) |
-| `ReceivingController` | `POST /v3/receiving/createAndSelectPallet` | 243 | `Unitload` + pallet swap — one transaction via `ReceivingService.createAndSelectPallet` (create used to commit alone and orphan an empty pallet) ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12) |
-| `ReceivingController` | `POST /v3/receiving/setPallet` | 193 | Pallet assignment swap — one transaction via `ReceivingService.replacePallet` ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12) |
-| `ReceivingController` | `POST /v3/receiving/receive` | 421 | The receive action → `ReceivingService.receiveGoods` |
-| `ReceivingController` | `GET /v3/receiving/getPutawayDestination/{advicePositionId}` | 94 | The §4.2 resolution for the display (`WEB_UI_VIEW_RECEIVING`) |
+| `ReceivingController` | `POST /v3/receiving/createPallet` | 284 | `Unitload` (pallet at INBOUND) |
+| `ReceivingController` | `POST /v3/receiving/createAndSelectPallet` | 239 | `Unitload` + pallet swap — one transaction via `ReceivingService.createAndSelectPallet` (create used to commit alone and orphan an empty pallet) ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12) |
+| `ReceivingController` | `POST /v3/receiving/setPallet` | 194 | Pallet assignment swap — one transaction via `ReceivingService.replacePallet` ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12) |
+| `ReceivingController` | `POST /v3/receiving/receive` | 407 | The receive action → `ReceivingService.receiveGoods` |
+| `ReceivingController` | `GET /v3/receiving/getPutawayDestination/{advicePositionId}` | 95 | The §4.2 resolution for the display (`WEB_UI_VIEW_RECEIVING`) |
 
 ### Mobile putaway REST
 
@@ -459,7 +459,7 @@ All under `/v3/putaway/...` (`PutAwayController:24`): `GET scanPallet/{input}` `
 | `WEBSERVICE_CLOSE_ADVICE` | `AdviceService.close` (outbox enqueue `:381`) | `SYSTEM_PROPERTY_WEBSERVICE_CLOSE_ADVICE_URL_KEY` |
 | `WEBSERVICE_ACCEPT_TRANSFER` | `AdviceService.acceptTransferAdvice` (outbox enqueue `:452`) | `SYSTEM_PROPERTY_WEBSERVICE_ACCEPT_TRANSFER_URL_KEY` |
 | `WEBSERVICE_ACCEPT_HUB_AND_SPOKE` | `AdviceService.acceptHubAndSpokeAdvice` (outbox enqueue `:281`) | `SYSTEM_PROPERTY_WEBSERVICE_ACCEPT_HUB_AND_SPOKE_URL_KEY` |
-| Per-receive stock-change | `ReceivingService.receiveGoods` (`:646-666`) | via `messageService.sendStockChangeMessage` — gated by `INBOUND_UPDATE_STOCK_IMMEDIATELY` |
+| Per-receive stock-change | `ReceivingService.receiveGoods` (`:665-685`) | via `messageService.sendStockChangeMessage` — gated by `INBOUND_UPDATE_STOCK_IMMEDIATELY` |
 
 The three advice callbacks (CLOSE_ADVICE, ACCEPT_TRANSFER, ACCEPT_HUB_AND_SPOKE) are **transactional-outbox rows** enqueued inside the advice transaction (`outboxService.enqueue`; process types `ADVICE_CLOSE`, `ADVICE_ACCEPT_TRANSFER`, `ADVICE_HUB_AND_SPOKE_RECEIVED`; serialization failure → `FacadeException`, rollback), delivered by `OutboxDispatcherJob` with retry — a rollback leaves no row. Corrected 2026-11-11: this line said all callbacks use `omsNotificationService.sendAfterCommit` and that a rollback silently drops them; `AdviceService` has no `sendAfterCommit` call. ⚠ unverified 2026-11-11: delivery mechanics of the per-receive `messageService.sendStockChangeMessage`.
 
@@ -479,9 +479,9 @@ The three advice callbacks (CLOSE_ADVICE, ACCEPT_TRANSFER, ACCEPT_HUB_AND_SPOKE)
 
 1. **`CANCELLED` spelling** — String-state entity. Use `WmsConstants.AdviceState.CANCELLED`, not `State.CANCELED`.
 2. **`SBDEV-2102` putaway-lane recovery** — `storePalletBackOnPutawayLane` only recovers pallets at the current user's location. Any change to that guard re-opens the multi-replica race. See the active plan.
-3. **`AdviceRestController.reopen` is a stub.** Calling it throws `RuntimeException("method not supported")`. If an operator UI exposes a reopen button, it silently errors. Either implement it or remove the endpoint.
+3. **`AdviceRestController.reopen` was a stub and has been removed (SBDEV-4115).** It threw `RuntimeException("method not supported")` on every call (a 500); the route is now unmapped (`POST /rest/advice/reopen` returns 404; tombstone comment at `AdviceRestController.java:989-990`). v2 has no Advice reopen path — a UI that exposes a reopen button will get a 404, not a reopen.
 4. **`INBOUND_UPDATE_STOCK_IMMEDIATELY` flip is load-bearing.** When `false`, no stock-change message fires during receive — OMS visibility depends on nightly `StockSummaryExportJob`. Be explicit per-tenant.
-5. **`RETURN` advices always fire stock-change**, ignoring the sysprop. The RETURN branch (`ReceivingService:655-658`) is unconditional. Don't "consolidate" both cases.
+5. **`RETURN` advices always fire stock-change**, ignoring the sysprop. The RETURN branch (`ReceivingService:674-677`) is unconditional. Don't "consolidate" both cases.
 6. **`receiveGoods` loop-per-case can produce hundreds of rows.** One palletful of bottles at 12/case × 12 cases creates 12 Unitloads + 12 Stockunits + 12 Stockrecords + 12 Goodsreceiptpositions per receive — all in one TX. Large advices sustain pessimistic-lock contention.
 7. **Fixed-assignment mismatch throws `BusinessException`, not a soft warning.** The mobile UI surfaces this as a red error. A legitimate one-off override requires admin action (unset the assignment, then re-put).
 8. **Pallet label regex is tenant-configurable** (`STRING_PATTERN_INBOUND_PALLET`, default `CART-\d{4}|IN-\d{6}`). A tenant with a different barcode scheme must override it.
@@ -518,7 +518,7 @@ The three advice callbacks (CLOSE_ADVICE, ACCEPT_TRANSFER, ACCEPT_HUB_AND_SPOKE)
 | "Two operators ended up with the same pallet on putaway" | §9 item 2 SBDEV-2102 — the fix is already in place |
 | "OMS didn't get stock update from a regular receive" | §4.3 — check `INBOUND_UPDATE_STOCK_IMMEDIATELY` + `message` table |
 | "Label didn't print after receive" | §10 item 10 — post-commit, no retry |
-| "`reopen` endpoint throws" | §6 + §9 item 3 — intentional |
+| "`reopen` endpoint 404s" | §6 + §9 item 3 — route removed by SBDEV-4115 (formerly threw a 500) |
 
 ---
 
@@ -539,5 +539,6 @@ The three advice callbacks (CLOSE_ADVICE, ACCEPT_TRANSFER, ACCEPT_HUB_AND_SPOKE)
 | 2026-08-09 | §5.2 and §5.3 **rewritten** for SBDEV-2821. §5.2's quoted code block was invalidated on two counts: candidates now come from `getPutAwayCandidateLocations(skuId, configuredLocationId)` rather than the stock-derived `getStorageLocationsForPutAwayItemData(skuId)`, and the switch gained a fourth case (`cases and pallets`) that previously fell to `default:` and was silently dropped. §5.3 gained the flowbin-only scoping of the fixed-assignment branch and the club-lane no-FLA rule. Anchor corrected `268–288` → `268–295`; §5.3 anchor and its `:418` citation rebased to `433-455` / `:427`. | Confirmed against the SBDEV-2821 branch. The `(useforstorage OR staginglane)` predicate on the query's second leg was additionally proven by executing the shipped SQL against `wms2-wineco-dev` — it is what keeps `PutAwayLane` (itself `cases and pallets`, `useforstorage=false`, the configured destination of 8,803/8,804 SKUs) out of the candidate list. **Scoped check — the rest of the doc was NOT re-verified, so `last_verified` stays at 2026-05-10.** | Code read (SBDEV-2821 diff) + live SQL on `wms2-wineco-dev` |
 | 2026-08-29 | §5.2's sort line re-checked for **SBDEV-3133** (wms2-api PR #233, merged 2026-08-29). `DefaultStrategy` now delegates its tier logic to the new shared `LocationPathOrdering`; the line described the tiers as "rack + rack-row" and did not mention unzoned racks. Corrected to the real tier order and annotated with the unzoned-block rule. | Confirmed against `origin/develop` at `e5daa8ca`: `DefaultStrategy.compare` delegates to `LocationPathOrdering.compareResolved`/`compareCoordinates`, and `MobilePutAwayService` constructs it at `:356`, `:366`, `:387` — so this doc's putaway suggestion order is genuinely governed by it. **Scoped check — the rest of the doc was NOT re-verified, so `last_verified` stays at 2026-05-10.** It is now **111 days** old and overdue a full pass. | Code read (SBDEV-3133 diff + targeted greps) |
 | 2026-08-10 | §4.2 and §5.2 updated for **SBDEV-2732** (wms2-api PR #139, **MERGED 2026-08-11**). §4.2's `putAwayLocation` is no longer `itemdata.putawaylocation_id`: it is a four-tier resolution taken ONCE above the loop on both branches, followed by the (iv-b) pick-face placement gate and a `carrier == null`-only `requireCompatible`. §5.2's second query argument moves from the tier-1 column to that same resolution, with tier 4 mapping back to null. | Confirmed against the SBDEV-2732 branch at `aff434e`. **Described unmerged behaviour when written; PR #139 MERGED 2026-08-11, so this row now describes the shipped code** (status corrected 2026-08-25). **Scoped check: the rest of the doc was NOT re-verified, so `last_verified` stays at 2026-05-10** — it is now 92 days old and due a full pass. | Code read (SBDEV-2732 diff) |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (18 shifted, 2 gone: `AdviceRestController.java:991` reopen stub (x2) removed by SBDEV-4115 `6643b378`); pass 2: 13 shifted, 0 gone/corrected (bare table/diagram cites resolved from section/row context; UI-repo cites checked against wms2-web-ui `4d1cdcec` / wms2-mobile-ui `3481672c`); historical log-row cites left as written; `last_verified` NOT bumped; + review fixes / exhaustive read: 13 fixed | Claude (cite-sweep lane) |
 
 **Re-verify every 90 days.** Next due: **2027-02-09** — receiving logic is stable but mobile putaway (SBDEV-2102 area) and the RETURN auto-receive path (SBDEV-2778 / 1512 / 3736 / 3510) are fix-prone.

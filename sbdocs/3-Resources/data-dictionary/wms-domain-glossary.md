@@ -219,13 +219,13 @@ The manifest that accompanies an outbound truck. Entity `Billoflading` + `Billof
 ### business object lock state
 v1-specific: a `BusinessObjectLockState` integer flag on entities that prevents concurrent modification. States (`WmsConstants.BusinessObjectLockState`, v1 `:1113`): `NOT_LOCKED` (0), `GOING_TO_DELETE` (2), `PICKED_FOR_GOODSOUT` (100), `QUALITY_FAULT` (103), `ON_HOLD` (104), `NOT_FOUND` (403), `TRANSFER` (404), `SHIPPED` (405). Used to block deletion or modification of a unit load that is in the middle of a goods-out scan.
 
-- **v2:** the identical enum exists (`WmsConstants.BusinessObjectLockState`, v2 `:1771`, same eight values); `TRANSFER` (404) / `SHIPPED` (405) are written by `closeBOL` and read by many guards (state-machine catalog §4.8).
+- **v2:** the identical enum exists (`WmsConstants.BusinessObjectLockState`, v2 `:1717`, same eight values); `TRANSFER` (404) / `SHIPPED` (405) are written by `closeBOL` and read by many guards (state-machine catalog §4.8).
 - Related: goodsout, unit load
 
 ### customer order
 The order being fulfilled. Entity `Customerorder` — 32 declared fields in v1 and 28 declared + 4 inherited in v2, Integer `state` (`WmsConstants.State`). The most-referenced entity in both codebases.
 
-**Integer states** (`WmsConstants.State`; v1 `:20-110`, v2 `:48-147` — identical values where both exist):
+**Integer states** (`WmsConstants.State`; v1 `:20-110`, v2 `:49-148` — identical values where both exist):
 - `RAW = 0` — just imported
 - `CLIENT_HAS_NO_SECTION = 45`, `RAW_ON_HOLD = 50`, `55`–`58` (position-level hold reasons)
 - `FUTURE_PICKING_DATE = 80` — order exists but picking date has not arrived
@@ -409,7 +409,7 @@ The facility identifier, passed in the `facility_code` HTTP header. Lowercased b
 (v2 only.) The master PostgreSQL DB that knows "which tenants exist and how to connect to each." Contains 4 entities. Never holds business data. v1 has no landlord concept — tenant routing is handled by a static datasource config per deployment.
 
 ### OSIV
-"Open Session In View." Disabled in v2 (`spring.jpa.open-in-view=false`, `application.properties:91`). Any lazy association must be resolved inside the `@Transactional` boundary. **v1:** the property is **not set** anywhere in `v1/wms-api/src/main/resources`, so Spring Boot 2.3.7's default applies (OSIV enabled); the earlier "same setting" claim was wrong.
+"Open Session In View." Disabled in v2 (`spring.jpa.open-in-view=false`, `application.properties:93`). Any lazy association must be resolved inside the `@Transactional` boundary. **v1:** the property is **not set** anywhere in `v1/wms-api/src/main/resources`, so Spring Boot 2.3.7's default applies (OSIV enabled); the earlier "same setting" claim was wrong.
 
 ### REQUIRES_NEW
 `@Transactional(propagation = REQUIRES_NEW)`. Creates an isolated inner transaction that commits independently of the outer one. Used at 34 non-comment sites in v2 and 11 in v1 (grep `propagation = Propagation.REQUIRES_NEW`), mainly in job-worker and infrastructure services, to let one step fail or commit without aborting the whole iteration.
@@ -418,7 +418,7 @@ The facility identifier, passed in the `facility_code` HTTP header. Lowercased b
 A tenant-scoped configuration key/value row in the `los_sysprop` table. Read via `SyspropService`. See [wms2-sysprop-catalog.md](./wms2-sysprop-catalog.md). **Not** a landlord concept — each tenant has its own row set.
 
 ### tenant
-A physical PostgreSQL DB holding one tenant-facility's business data. In v2: one DB per `(tenant_name, facility_code)` pair; 69 tenant `@Entity` classes in `model/` (+4 landlord in `landlord/model/`) at `df30fa62` (the April count of 62 is stale; includes view entities). In v1: no routing — one deployment per warehouse bound to a single static datasource.
+A physical PostgreSQL DB holding one tenant-facility's business data. In v2: one DB per `(tenant_name, facility_code)` pair; 70 tenant `@Entity` classes in `model/` (+4 landlord in `landlord/model/`) at `6f7d5f7d` (69 at `df30fa62`; +`BillofladingOmsChunkResult`, SBDEV-3757; the April count of 62 is stale; includes view entities). In v1: no routing — one deployment per warehouse bound to a single static datasource.
 
 ### tenant_name
 **v2:** the tenant identifier, passed in the **`X-Tenant-ID`** HTTP header (`TenantFilter`; `tenant_name` is only a `@RequestHeader` on `TenantHealthController`). Lowercased before use; only the first 4 characters contribute to the routing key. **v1:** no tenant header.
@@ -511,5 +511,7 @@ Human-readable labels for the paired OMS and this WMS instance. In v2 the **live
 |---|---|---|---|
 | 2026-11-11 | Term-by-term re-check (~120 terms). v2 claims against wms2-api `origin/develop` @ `df30fa62`; v1 constants/entities/line refs against `v1/wms-api` (all 13 system-location constants, 7 unit-load types, 7 location types, 8 areas, 12 lane names, the entity prefixes listed in the table, `State` values checked and match; v1 `WmsConstants` line refs `:691–759` still correct). Corrections: customer-order state list rewritten (v1 `RAW` is 0 not 100; `STARTED` is not "picked"); `FUTURE_PICKING_DATE`, `PACKED`, `PICK_PACK`, `InventoryRecord`, `BusinessObjectLockState` and `PICKED_FOR_GOODSOUT` exist in v2 (were marked v1-only); advice types are `REGULAR`/`RETURN`/`TRANSFER`/`HUB_AND_SPOKE`; `TRANSFER` BOL state is `TRANSFER_INTRACOMPANY` only; `EntityPrefixes.UNITLOAD` (`UL`) exists; areas are `LocationArea` rows; staging/transfer lanes are `Location` flags; non-existent `handleRapidPickingForCancelledOrder`, `OMS_INSTANCE_NAME`, `WAREHOUSE_TIME_ZONE_KEY`-as-sysprop removed; `bolToClose` is v2-only; v1 OSIV is not disabled; tenant header is `X-Tenant-ID`; routing key is not 4 chars; `MOBILE_UI_VIEW_*` are functions not realm roles; `KEYCLOAK_*` sysprops have no reader; tenant entity count 69 (corrected from 70 after independent review). Unverified v1 items marked inline | All other terms confirmed | Code read (grep + offset reads) of v2 worktree and `v1/wms-api` |
 | 2026-04-27 | v1 terms extracted from `WmsConstants.java` (full file grep); cross-referenced against v2 glossary for duplicates; v1 entity model list from `model/` directory; workflow docs (BOL, picking) for context; overstock/nirvana/putaway confirmed via `OrderReleaseJob` and `FileImportController` references | All terms grounded in code | Code grep + existing wms2-domain-glossary.md |
+| 2026-11-28 | `application.properties:N` cites re-synced to wms2-api `origin/develop` @ `cee36b3c` (SBDEV-3172 P0-H #702 deleted the `spring.jackson` keys and shifted the file): each cite mapped by its exact line text from `6f7d5f7d`, then checked by property key; cites that were already off before #702 corrected by key. Historical log-row cites left as written. last_verified NOT bumped. | line cites only | verify-docs follow-up |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (1 shifted, 0 gone); historical log-row cites left as written; `last_verified` NOT bumped + review fixes / exhaustive read: 1 fixed | Claude (cite-sweep lane) |
 
 **Re-verify every 60 days.** Next due: **2027-01-10** — any new subsystem (e.g. new carrier integration, new warehouse area) typically introduces 2–4 new terms worth appending.

@@ -3,9 +3,12 @@ type: workflow
 status: active
 system: wms1
 last_verified: 2026-04-27
+reference_only: 2026-11-28
 ---
 
 # Multi-Unit Load Replenishment (v1)
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. For current behaviour read the `wms2-` counterpart.
 
 Companion to [[wms1-replenish-workflow]] for the case where a single replenishment order requires stock drawn from more than one unit load. The standard single-UL path is described in that doc; this one documents only what is different.
 

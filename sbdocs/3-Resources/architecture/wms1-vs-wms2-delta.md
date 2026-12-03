@@ -24,9 +24,12 @@ tags:
   - v1-v2-delta
   - wms1
   - wms2
+reference_only: 2026-11-28
 ---
 
 # WMS v1 vs v2 — Architectural Delta
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. Its **v2 side drifts with develop**: confirm any v2 claim against the `wms2-` architecture docs or the code.
 
 **Scope:** Every load-bearing difference between `v1/wms-api` and `v2/wms2-api` · **Version:** both
 **Owner:** Nam Park · **Last verified:** 2026-04-19
@@ -50,13 +53,13 @@ Related: the v1→v2 sync workflow at [2-Areas/wms-v1-v2-sync/README.md](../../2
 | | v1 | v2 |
 |---|---|---|
 | Java | **8** (`pom.xml:21`) | **21** |
-| Spring Boot | **2.3.7.RELEASE** (`pom.xml:17`) | **3.5.9** |
+| Spring Boot | **2.3.7.RELEASE** (`pom.xml:17`) | **3.5.16** (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): 4.1.3; Framework 7, Security 7.1, Hibernate 7) |
 | Namespace | `javax.*` (all imports) | `jakarta.*` |
 | Keycloak client | `9.0.3` (`pom.xml:318`) | newer |
 | PostgreSQL JDBC | `42.2.24` (`pom.xml:78`) | similar or newer |
 | Build | Maven + Docker (Maven 3.8.4 / OpenJDK 8 multi-stage) | Maven + Docker |
 
-**Porting impact:** Every javax import in v1 changes to jakarta. Spring Boot 2.3 → 3.5 migration guides apply; in particular, `WebSecurityConfigurerAdapter` → `SecurityFilterChain`, removed `@EnableWebFluxSecurity` class, etc.
+**Porting impact:** Every javax import in v1 changes to jakarta. Spring Boot 2.3 → 3.5 (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): 4.1) migration guides apply; in particular, `WebSecurityConfigurerAdapter` → `SecurityFilterChain`, removed `@EnableWebFluxSecurity` class, etc.
 
 ---
 
@@ -68,7 +71,7 @@ Related: the v1→v2 sync workflow at [2-Areas/wms-v1-v2-sync/README.md](../../2
 |---|---|---|
 | `PlatformTransactionManager` beans | **1** (Spring Boot default, no explicit config) | **2** — `landlordTransactionManager` (`@Primary`), `tenantTransactionManager` |
 | Entity Manager Factories | **1** | **2** — split by package |
-| `spring.jpa.open-in-view` | defaults to **`true`** (not explicitly set) | **`false`** (`application.properties:54`) |
+| `spring.jpa.open-in-view` | defaults to **`true`** (not explicitly set) | **`false`** (`application.properties:93`) |
 | `hibernate.multiTenancy` | absent | `DATABASE` |
 | `TenantIdentifierResolver` | absent | custom implementation |
 
@@ -313,5 +316,6 @@ The canonical porting tool is the `wms-v2-migrate` skill, which runs this checkl
 |---|---|---|---|
 | 2026-04-19 | v1 pom.xml, application.properties, WmsConstants.java, Authority.java, SchedulingConfiguration, package structure, entity count, 9 WEBSERVICE_* keys, FunctionEnum constant count, TransactionManager bean count, OSIV setting | Differences matched the 16 points above; v1 single-tenant + missing `LOADED_TO_TRUCK` + no AdvisoryLockService are the load-bearing deltas | Explore agent sweep of v1/wms-api + comparison against v2 arch docs |
 | 2026-04-27 | Full v1 codebase deep-dive producing 12 reference docs (state machine catalog, transaction boundary map, entity enumeration, scheduled jobs catalog, package analysis, tenant topology, BOL/picking/receiving/cycle-count/transfer/stockunit docs). New findings added to §6, §9, §14: broken ReplenishOrderJob gate, startup-time cron snapshot, LOADED_TO_TRUCK sysprop never fired, string-literal TRANSFER_INTRACOMPANY, SID-prefix cycle-count bug, ReceivingService no-transaction risk. | 5 new landmines (§14 items 9–13), 2 new §6 quirks, 1 new §9 gap | 6 parallel executor agents sweeping v1/wms-api source |
+| 2026-11-28 | Line-cite fix: v2 `spring.jpa.open-in-view` `application.properties:54` → `:93` (wms2-api `origin/develop` @ `650b8679`); no other v2 cite re-read; v1 cites not checked; `last_verified` NOT bumped | `application.properties:93` = `spring.jpa.open-in-view=false` | Claude (cite-sweep lane) |
 
 **Re-verify every sync sweep.** The v1→v2 sync workflow already diffs both codebases weekly; that's the natural cadence. **Next expected re-verify:** next weekly sync sweep (anchor dates live in [2-Areas/wms-v1-v2-sync/sync-log.md](../../2-Areas/wms-v1-v2-sync/sync-log.md)).

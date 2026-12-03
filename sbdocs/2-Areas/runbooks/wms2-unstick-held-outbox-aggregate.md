@@ -2,7 +2,7 @@
 title: "Runbook: Unstick a Held Outbox Aggregate — FAILED_TERMINAL blocking a later event (WMS v2)"
 type: runbook
 status: active
-version: "wms2-api (Java 21, Spring Boot 3.5.x, PostgreSQL)"
+version: "wms2-api (Java 21, Spring Boot 4.x (3.5.x until SBDEV-3172, 2026-11-30), PostgreSQL)"
 scope: "v2/wms2-api tenant DBs — outbox_message rows held behind a lower-id FAILED_TERMINAL sibling (SBDEV-2381 fail-closed cross-tick gate)"
 owner: "nam.park@siteboss.net"
 created: "2026-06-14"

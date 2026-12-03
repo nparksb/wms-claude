@@ -166,7 +166,7 @@ configuration (`StartupFlywayMigrator.tenantConfiguration`: `classpath:db/migrat
 before migrating the rest.
 
 **Boot behaviour afterwards.** `StartupFlywayMigrator` runs on every boot (`app.flyway.migrate-on-startup=true`,
-`application.properties:279`; out-of-order on, `:285`), landlord first from `classpath:db/landlord-migration`, then every active tenant DB.
+`application.properties:280`; out-of-order on, `:286`), landlord first from `classpath:db/landlord-migration`, then every active tenant DB.
 A DB provisioned by hand must therefore carry a `flyway_schema_history` (flyway migrate, or `db/backfill-flyway-history.sh`), or it is skipped on every boot.
 
 > Verify the baseline produces the target state: `SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND data_type='timestamp without time zone';` must be **0** (all converted to `timestamp with time zone`).

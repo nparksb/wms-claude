@@ -6,9 +6,12 @@ status: stable
 created: 2026-04-26
 last_verified: 2026-07-09
 tags: [wms1, workflow, replenish]
+reference_only: 2026-11-28
 ---
 
 # Replenish Order Creation
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. For current behaviour read the `wms2-` counterpart.
 
 This document traces every code path that results in the creation of a `Replenishorder` entity. All statements reference actual implementations—no assumptions were added.
 

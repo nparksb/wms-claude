@@ -2,7 +2,7 @@
 title: "Runbook: SKU Trim Data Cleanup — itemdata item_nr/name whitespace normalization (WMS v2)"
 type: runbook
 status: active
-version: "wms2-api (Java 21, Spring Boot 3.x, PostgreSQL)"
+version: "wms2-api (Java 21, Spring Boot 4.x (3.x until SBDEV-3172, 2026-11-30), PostgreSQL)"
 scope: "v2/wms2-api tenant DBs — itemdata.item_nr / itemdata.name trailing-whitespace cleanup (Phase 2 of plan 260610)"
 owner: "nam.park@siteboss.net"
 created: "2026-06-11"

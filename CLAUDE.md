@@ -17,7 +17,7 @@ owl/
 │   └── label-automation/        # (undocumented)
 ├── v2/                          # Modern stack
 │   ├── oms-laravel-api/         # OMS API — PHP 8.4, Laravel 12, MySQL + MongoDB
-│   ├── wms2-api/                # WMS API — Java 21, Spring Boot 3.5.9, Maven, PostgreSQL
+│   ├── wms2-api/                # WMS API — Java 21, Spring Boot 4.1.3 (SBDEV-3172, on dev 2026-11-30), Maven, PostgreSQL
 │   ├── siteboss-frontend/       # ⭐ THE OMS v2 UI — React 19 / Vite 7 / MUI v7 MONOREPO
 │   │                            #    apps/: admin cms owl pos qa shared siteboss website
 │   │                            #    QA Manager = apps/qa (returns live in
@@ -167,7 +167,7 @@ Each sub-project has its own `CLAUDE.md` with detailed architecture, patterns, a
 | Project | Language | Framework | Database | Port |
 |---------|----------|-----------|----------|------|
 | oms-laravel-api | PHP 8.4 | Laravel 12 | MySQL + MongoDB | 8000 |
-| wms2-api | Java 21 | Spring Boot 3.5.9 | PostgreSQL | 8088 (dev), 8080 (prod) |
+| wms2-api | Java 21 | Spring Boot 4.1.3 | PostgreSQL | 8088 (dev), 8080 (prod) |
 | **siteboss-frontend** | JavaScript (JSX) | React 19 / Vite 7 / MUI v7 — **monorepo, 8 apps** | — | per-app |
 | omsv2-UI | TypeScript | React 18 / Vite 5 / MUI v7 + shadcn | — | 8080 |
 | wms2-web-ui | JavaScript | Nuxt 2.15 / Vue 2 / Vuetify 2 | — | 3000 |
@@ -307,7 +307,7 @@ When in doubt, announce the intent ("Reading `BillofladingService.java` lines 55
 
 ### Backend APIs
 - **v1/wms-api**: No JPA association annotations — manual FK relationships only. Entity comparison by ID, not `.equals()`. Mockito 3.3.3 (no `mockStatic()`).
-- **v2/wms2-api**: Same patterns as v1/wms-api but on Java 21 / Spring Boot 3.x. Uses Caffeine caching, Micrometer metrics, Zipkin tracing.
+- **v2/wms2-api**: Same patterns as v1/wms-api but on Java 21 / Spring Boot 4.x (SBDEV-3172). Uses Caffeine caching, Micrometer metrics, Zipkin tracing (off by absence since SBDEV-3172: Boot 4 has no tracing auto-config module on the classpath, so the `micrometer-tracing-bridge-brave` / `zipkin-reporter-brave` pom entries are inert; `TracingAutoConfigAbsentUnitTest`).
 - **v1/oms**: Stored procedures for business logic (allocation, billing, reports). SQL changes require `make` rebuild.
 - **v2/oms-laravel-api**: Controllers → Services → Repositories → Models. 40+ carrier integrations. Laravel Reverb WebSockets.
 
@@ -337,7 +337,7 @@ Combined with the standing *v1 is reference-only, v2 is the only target* rule, `
   `-Djasypt.encryptor.password`). ⚠️ Its Dockerfile uses `PBEWithMD5AndDES` + `ZeroSaltGenerator`;
   zero salt makes every ciphertext deterministic, so identical plaintexts encrypt identically.
 - **v2/wms2-api**: **no property encryption.** Jasypt was removed — its auto-configuration cannot load
-  under Spring Boot 3 (`spring.factories` is no longer read for auto-configuration), so it silently
+  under Spring Boot 3 (`spring.factories` `EnableAutoConfiguration` entries are no longer read for auto-configuration; other keys such as `EnvironmentPostProcessor` still are, and wms2-api's `META-INF/spring.factories` uses one since SBDEV-3172), so it silently
   decrypted nothing and an `ENC(...)` property would be used **literally**. Do not copy the v1 Jasypt
   config forward. Secrets arrive as env vars / `SPRING_*` overrides, though
   `landlord.datasource.password` is still a committed literal, and tenant Keycloak credentials sit

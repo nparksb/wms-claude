@@ -42,3 +42,4 @@ Hub for **Java/Spring/Hibernate/SQL behaviour traps**. Moved out of MEMORY.md on
 - [[wms2-report-list-rows-are-hand-built-dto-maps]]: report column needs view + entity + ViewDtoService dto.put + export row; the list DTO is hand-built (SBDEV-3552)
 - [[wms2-syspropservice-parselongordefault-throws-on-garbage]]: parseLongOrDefault falls back only when ABSENT (garbage throws); getIntValue swallows. Read the body before refuting a review
 - [[wms2-landlord-db-url-keeps-query-params]]: tenant db_url keeps the landlord ?params after the DB name; an end-anchored LIKE fails OPEN (SBDEV-3193 orphan-DROP gate)
+- [[httpclient5-5-6-silent-behaviour-changes]]: httpclient5 5.6 restClient: hostname checks on, gzip String truncation, extra decoders (SBDEV-3172)

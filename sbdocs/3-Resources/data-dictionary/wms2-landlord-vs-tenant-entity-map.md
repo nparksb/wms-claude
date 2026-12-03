@@ -36,7 +36,7 @@ tags:
 | Side | Entities | Repositories | Package |
 |---|---|---|---|
 | Landlord | 4 | 4 | `net.aim_ai.wms.landlord.model` / `...landlord.jpa` |
-| Tenant | 69 | 69 | `net.aim_ai.wms.model` / `...repo.jpa` |
+| Tenant | 70 | 70 | `net.aim_ai.wms.model` / `...repo.jpa` |
 
 One reference table to scan whenever you're about to:
 
@@ -84,9 +84,9 @@ Repositories (1:1):
 **Multi-tenancy strategy:** `hibernate.multiTenancy=DATABASE` via `TenantIdentifierResolver` → `TenantDynamicRoutingDataSource`
 **Config:** `landlord/config/TenantDatabaseConfig.java`
 
-All 69 tenant entities live in `net/aim_ai/wms/model/` (flat package — no sub-packages). Grouped below by domain. Entity-by-entity `equals()`/`hashCode()` status is in [wms2-entity-enumeration-report.md](../architecture/wms2-entity-enumeration-report.md).
+All 70 tenant entities live in `net/aim_ai/wms/model/` (flat package — no sub-packages). Grouped below by domain. Entity-by-entity `equals()`/`hashCode()` status is in [wms2-entity-enumeration-report.md](../architecture/wms2-entity-enumeration-report.md).
 
-### 3.1 Order management (7)
+### 3.1 Order management (8)
 
 | Class | Table | Notes |
 |---|---|---|
@@ -95,6 +95,7 @@ All 69 tenant entities live in `net/aim_ai/wms/model/` (flat package — no sub-
 | `CustomerorderBatch` | `customerorder_batch` | Batch / pick wave |
 | `Billoflading` | `billoflading` | BOL header, String `state` |
 | `BillofladingPosition` | `billoflading_position` | BOL line |
+| `BillofladingOmsChunkResult` | `billoflading_oms_chunk_result` | OMS verdict per (BOL, chunk) of the ORDER_BATCH_SHIPPED notification (SBDEV-3757, V2.2.54). Standalone (`IDENTITY` id, not `AbstractBaseEntity`, no `@Version`); `billoflading_id` is a manual FK. Written only via native insert/lock/update in `BillofladingOmsChunkResultRepository` (from `BolOmsChunkResultService`), never `save()` |
 | `CustomerorderCancellationLog` | `customerorder_cancellation_log` | Order-cancellation / pending-reversal log. Standalone (`IDENTITY` id, not `AbstractBaseEntity`); declares its own `@Version Integer version` |
 | `ClubRunJob` | `club_run_job` | Submitted club run (SBDEV-4007, V2.2.47). `@Immutable`, standalone, read-only via JPA; all writes are native SQL in `ClubRunJobRepository`. Polled by `ClubRunJobPollerJob` |
 
@@ -235,7 +236,7 @@ All backed by SQL views in the tenant DB. Used by monitor dashboards; do not `sa
 
 Landlord: 4 repos for 4 entities — 1:1. All under `net/aim_ai/wms/landlord/jpa/`.
 
-Tenant: 69 repos for 69 entities — strictly 1:1, including every view entity. All under `net/aim_ai/wms/repo/jpa/`. The rule is **repo name = entity name + `Repository`** with **no exceptions** (checked for all 73 entities: `Billoflading` → `BillofladingRepository`, `CustomerorderPosition` → `CustomerorderPositionRepository`, `ShippingmethodShipperid` → `ShippingmethodShipperidRepository`, every `*View` → `*ViewRepository`, …).
+Tenant: 70 repos for 70 entities — strictly 1:1, including every view entity. All under `net/aim_ai/wms/repo/jpa/`. The rule is **repo name = entity name + `Repository`** with **no exceptions** (checked for all 73 entities on 2026-11-11; the 74th, `BillofladingOmsChunkResult` → `BillofladingOmsChunkResultRepository`, checked 2026-11-28: `Billoflading` → `BillofladingRepository`, `CustomerorderPosition` → `CustomerorderPositionRepository`, `ShippingmethodShipperid` → `ShippingmethodShipperidRepository`, every `*View` → `*ViewRepository`, …).
 
 If you need a specific entity's repo, see `net/aim_ai/wms/repo/jpa/` — naming is deterministic. Spring Data projections live separately in `repo/projection/` (60 interfaces) and are not entities.
 
@@ -298,5 +299,6 @@ Consequence: there are no cross-DB foreign keys, no distributed joins, no `Chain
 | 2026-04-19 | All classes in `landlord/model/` (4) and `model/` (62) enumerated; repos in `landlord/jpa/` and `repo/jpa/` counted; FK fields spot-checked for cross-DB references | All counts confirmed against `src/main/java` | Code read (grep + package listing) |
 | 2026-07-26 | **§2 `active` column + §7.8 split-brain landmine (SBDEV-2727, wms2-api PR #95)** — confirmed `TenantDiscovery.active` / `TenantDbConfiguration.active` (`@Column nullable=false`, `= Boolean.TRUE`), `findByKeyAndActiveTrue` / `findByActiveTrue`, and that `TenantDiscovery` has no `tenant_id` FK. Only these additions re-verified this pass. | Confirmed against `landlord/model` + `landlord/service` | Code read (SBDEV-2727) |
 | 2026-11-11 | Full re-verification vs wms2-api `origin/develop` @ `df30fa62`: `@Entity` enumeration per package (4 landlord in `landlord/model`, 69 tenant in `model`; `^@Entity\b`), EMF `.packages(...)` and `@EnableJpaRepositories` bindings in `LandlordDatabaseConfig` / `TenantDatabaseConfig`, repo→entity 1:1 map (73 repos, zero naming exceptions), table names (`@Table` + naming strategy) reconciled against `db/migration` and `db/landlord-migration` `CREATE TABLE/VIEW`, view entities, `@Version` declarers, landlord write paths, landlord Flyway. Corrected: counts 63/64 → 69 entities / 69 repos; `Tenant` columns; landlord schema is Flyway-managed; removed non-entity `UserRepresentationWithTempPw`; added 6 missing entities (`CustomerorderCancellationLog`, `ClubRunJob`, `OutboxMessage`, `PutawayConfigAudit`, `ManualEntryOverride`, `StockrecordView`); view count 11/12 → 13; §4 "exceptions" list removed (none exist); §7.7 "only entity with own `@Version`" no longer true; dropped unreproducible per-entity field counts. | Counts and tables confirmed; 10 corrections | Claude (re-verify pass) |
+| 2026-11-28 | Counts re-derived vs wms2-api `origin/develop` @ `6f7d5f7d`: `^@Entity\b` over `model/` = 70 (diff vs `df30fa62` = exactly `BillofladingOmsChunkResult`), `landlord/model` = 4, `repo/jpa/` = 70 files. Added the §3.1 row from `model/BillofladingOmsChunkResult.java` + `V2.2.54__billoflading_oms_chunk_result.sql`. Rest of the map NOT re-verified, so last_verified NOT bumped. | 69 → 70 tenant entities / repos | verify-docs follow-up |
 
 **Re-verify every 90 days.** Next due: **2027-02-09** — entity count grows slowly but monitor-view additions are frequent enough to warrant a periodic sweep.

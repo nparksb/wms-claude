@@ -13,7 +13,9 @@ When the full `mvn test` cannot run locally (memory pressure killed it on SBDEV-
 - `TestClassTransactionManagerArchTest`: a new `NOT_SUPPORTED` IT not registered in `EXEMPT_NON_TRANSACTIONAL`
 - `TenantCacheKeyUnitTest`: the keyed-cache-annotation count pin (21 → 22) after adding one `@CacheEvict`
 
-`-Dtest='*ArchTest,TenantCacheKeyUnitTest,*ContractUnitTest,*ContractTest,<touched classes>'` ran 1822 tests in a few minutes and fit in memory.
+**Not every rail is named `*ArchTest`.** On SBDEV-3757 P1 (2026-11-20) the targeted run (`*ArchTest,*Contract*`, 1357 green) missed `common/lockrail/MultiRowLockOrderUnitTest`, which flagged a new `FOR UPDATE` finder without `ORDER BY`; only the full suite caught it. Add the `net.aim_ai.wms.common.**` package (`-Dtest='net/aim_ai/wms/common/**/*'` — SLASH form; the dotted `net.aim_ai.wms.common.**.*` matches zero classes, measured 2026-11-20) to the rail set.
+
+`-Dtest='*ArchTest,TenantCacheKeyUnitTest,*ContractUnitTest,*ContractTest,net/aim_ai/wms/common/**/*,<touched classes>'` ran 1822 tests in a few minutes and fit in memory.
 
 **Why:** the rails scan the whole tree for patterns that new code adds. They don't care which class you touched, so a touched-class filter excludes exactly the tests that police the new code.
 

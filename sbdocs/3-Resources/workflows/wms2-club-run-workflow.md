@@ -6,7 +6,7 @@ version: v2
 scope: club-run
 owner: Nam Park
 created: 2026-04-19
-updated: 2026-11-11
+updated: 2026-11-28
 last_verified: 2026-11-11
 verified_by: code read of v2/wms2-api origin/develop @ df30fa62 (CustomerorderBatchService, ClubLineController, ClubLineOrderProcessor, ClubRunJob*, ManageOrderService, BillofladingService, TransfersController, WmsConstants)
 related:
@@ -38,12 +38,12 @@ tags:
 
 ## 1. Overview
 
-A **club run** is one execution of a recurring-delivery batch — typically wine-of-the-month — where many orders with identical content are processed as a single wave through staging → pick → pack → palletize → load → ship. Anchor entity: `CustomerorderBatch` (Integer state). The flow is orchestrated from the **desktop** web UI (no mobile path) via `/v3/clubLine/...` REST endpoints, and the heavy lifting lives in `CustomerorderBatchService.runClubLine` (`:1155`, inline path) or, with `WMS_CLUBLINE_ASYNC` on (default), in the durable club-run job of §8A, plus `ClubLineOrderProcessor.processOrder()` (`:99`).
+A **club run** is one execution of a recurring-delivery batch — typically wine-of-the-month — where many orders with identical content are processed as a single wave through staging → pick → pack → palletize → load → ship. Anchor entity: `CustomerorderBatch` (Integer state). The flow is orchestrated from the **desktop** web UI (no mobile path) via `/v3/clubLine/...` REST endpoints, and the heavy lifting lives in `CustomerorderBatchService.runClubLine` (`:1185`, inline path) or, with `WMS_CLUBLINE_ASYNC` on (default), in the durable club-run job of §8A, plus `ClubLineOrderProcessor.processOrder()` (`:99`).
 
 Two load-bearing facts:
 
 1. **Club orders use a synthetic UUID-based tote label**, not a physical tote. `ManageOrderService.buildPickedPayloadJson` (formerly `customerOrderPicked`, deleted SBDEV-3102 D2) sets `customerOrder.historytote = UUID.randomUUID().toString()` for any order where `OrderBatchType == CLUB`. `historytote != null` is one of the conditions of `cancelOrder`'s rapid-pick side-door (see [wms2-cancel-cascade-workflow.md](./wms2-cancel-cascade-workflow.md) §7). ⚠ That side-door additionally requires the client's section to be `RAPID_PICKING` and the first position's picking order to be `STARTED`, and `CustomerorderService`'s own comments call the arm dead estate-wide, so for a normal club order the UUID's live effect is the OMS payload (§6.1), not the cancel path.
-2. **`runClubLine` (inline path) error-recovery reverts the batch state** via `rollbackClubLineState` (`:1121`) to `originalState`. ⚠ unverified 2026-11-11: "the **only** revert pattern in the codebase" was not re-surveyed. Don't generalize it to a reusable helper — the caller-specific context is what makes it safe. On the async path (§8A) `failJob` does this job instead.
+2. **`runClubLine` (inline path) error-recovery reverts the batch state** via `rollbackClubLineState` (`:1151`) to `originalState`. ⚠ unverified 2026-11-11: "the **only** revert pattern in the codebase" was not re-surveyed. Don't generalize it to a reusable helper — the caller-specific context is what makes it safe. On the async path (§8A) `failJob` does this job instead.
 
 The v1 equivalent is [wms1-club-order-processing.md](./wms1-club-order-processing.md); this doc is the v2 companion.
 
@@ -78,10 +78,12 @@ RAW (0) → ORDER_BATCH_ACTIVATED (520)
 ```
 (orders arrive pre-grouped into a CustomerorderBatch of type CLUB)
          │
-         ▼  REST: POST /v3/clubLine/activateBatch/{batchId}/{locationId}
-         │        [ClubLineController:158 mapping]
+         ▼  REST: GET /v3/clubLine/activateBatch/{batchId}/{locationId}
+         │        [ClubLineController:169 mapping]
+         │      → CustomerorderBatchService.activateBatchOnLane: the three steps below in ONE tenant transaction,
+         │        on a copy re-read inside it (SBDEV-4109 ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12))
          │      → requireNotYetActivated (refuses state ≥ 520, SBDEV-4038)
-         │      → assignStagingLaneToOrderBatch  (state 525; refuses state ≥ 527; locks lane row, re-checks, saveAndFlush — SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12))
+         │      → assignStagingLaneToOrderBatch  (state 525; refuses a non-CLUB batch first, then state ≥ 527; locks lane row, re-checks, saveAndFlush — SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12))
          │      → activateOrderBatch             (state 520, last writer)
          │
    CustomerorderBatch.state = ORDER_BATCH_STAGING_LANE_ASSIGNED (525)  [by the lane step]
@@ -89,15 +91,15 @@ RAW (0) → ORDER_BATCH_ACTIVATED (520)
          │
          │  (optional: separate assignStagingLane / unlinkStagingLane REST calls)
          │
-         ▼  REST: GET /v3/clubLine/runClubLine/{batchId}   [ClubLineController:187 mapping]
+         ▼  REST: GET /v3/clubLine/runClubLine/{batchId}   [ClubLineController:208 mapping]
          │      → async ON (default): submit club_run_job + wait ≤ 45 s (§8A)
-         │      → async OFF ('0'): CustomerorderBatchService.runClubLine()  [:1155, inline, below]
+         │      → async OFF ('0'): CustomerorderBatchService.runClubLine()  [:1185, inline, below]
          │
   ┌──────┴───────────────────────────────────────────────────────────┐
   │  Phase 1: Validation + Lock                                      │
   │    pessimistic lock on CustomerorderBatch row                    │
   │    state guard: ACTIVATED or STAGING_LANE_ASSIGNED required      │
-  │    [CustomerorderBatchService.validateClubLine :695]             │
+  │    [CustomerorderBatchService.validateClubLine :725]             │
   │    batch.state = ORDER_BATCH_CLUB_RUN_IN_PROGRESS (527)          │
   │    stock check on the staging lane                               │
   │    SIZE CAP: active-order count vs WMS_CLUBLINE_MAX_BATCH_SIZE   │
@@ -114,10 +116,10 @@ RAW (0) → ORDER_BATCH_ACTIVATED (520)
   │        finalizeClubLine via buildPickedPayloadJson (§6.1)        │
   │                                                                   │
   │  Phase 3: Finalize                                               │
-  │    finalizeClubLine() [:876]                                     │
-  │    each Customerorder.state → PACKED  (bulk update, :878)        │
-  │    each CustomerorderPosition.state → PACKED (bulk, :879)        │
-  │    batch.state = ORDER_BATCH_CLUB_RUN_FINISHED (530)  [:899]     │
+  │    finalizeClubLine() [:906]                                     │
+  │    each Customerorder.state → PACKED  (bulk update, :908)        │
+  │    each CustomerorderPosition.state → PACKED (bulk, :909)        │
+  │    batch.state = ORDER_BATCH_CLUB_RUN_FINISHED (530)  [:929]     │
   │    OMS RELEASED/STARTED/FINISHED enqueued to the outbox IN this  │
   │    tx (per order, or per chunk — §6.2a)                          │
   │                                                                   │
@@ -126,7 +128,7 @@ RAW (0) → ORDER_BATCH_ACTIVATED (520)
   └────────────────────────────────────────────────────────────────┘
          │
          │  ON EXCEPTION in Phase 2/3:
-         │    rollbackClubLineState(batchId, originalState)   [:1121]
+         │    rollbackClubLineState(batchId, originalState)   [:1151]
          │    reverts CustomerorderBatch.state to pre-run value
          │
          ▼  (downstream: BOL create → palletize → load → close)
@@ -148,14 +150,15 @@ RAW (0) → ORDER_BATCH_ACTIVATED (520)
 
 | Method | Line | Writes | Entities | OMS Callback | @Transactional |
 |---|---|---|---|---|---|
-| `requireNotYetActivated(CustomerorderBatch)` | 415 | writes nothing; refuses a batch already at state ≥ 520 (SBDEV-4038) | none | none | not annotated |
-| `activateOrderBatch(CustomerorderBatch)` | 423 | `ORDER_BATCH_ACTIVATED` (520) | batch | none | **not annotated** (no `@Transactional` on the method; a caller's transaction, if any, applies) |
-| `assignStagingLaneToOrderBatch(Location, CustomerorderBatch)` | 1246 | `ORDER_BATCH_STAGING_LANE_ASSIGNED` (525); refuses state ≥ 527, then (SBDEV-4107) **refuses a non-CLUB batch** ("not a club batch; only club batches take a staging lane"), then a batch with no active orders. **SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12):** locks the lane row (`locationRepository.lockById`) before the availability query, so a request that waited on another assign sees its commit; writes with `saveAndFlush` and maps a `uq_customerorder_batch_open_staginglane` violation (partial unique index on open **CLUB** batches, `state < 530 AND type = 'CLUB'`, V2.2.51) to the same "staging lane is not available anymore" refusal | batch | none | yes, `tenantTransactionManager`, `rollbackFor={BusinessException, FacadeException}` |
-| `validateClubLine(CustomerorderBatch)` / `validateClubLine(CustomerorderBatch, ClubRunLease)` | 695 / 818 | `ORDER_BATCH_CLUB_RUN_IN_PROGRESS` (527); the lease overload also resumes a 527 recorded by the same job (§8A.3) | batch | none | yes, same attributes |
-| `runClubLine(CustomerorderBatch)` | 1155 | drives Phases 1–3 via `self.*` proxy calls; **not `@Transactional` on purpose** (class comment `:1144-1152`) | batch, Customerorder, CustomerorderPosition, Unitload, Stockunit | none directly — the RELEASED/PICKING/FINISHED_PICKING outbox rows are written inside `finalizeClubLine` | no — each phase opens its own short tx. There is **no Phase 4** in the code |
-| `finalizeClubLine(Long batchId, List<Customerorder>)` / `(…, ClubRunLease)` | 876 / 860 | `ORDER_BATCH_CLUB_RUN_FINISHED` (530) at `:899`; orders and positions → `PACKED` by bulk update (`:878-879`) | batch, Customerorder, CustomerorderPosition | yes — enqueues RELEASED → STARTED → FINISHED via `outboxService` in the same tx (§6.2) | yes |
-| `rollbackClubLineState(Long batchId, int originalState)` | 1121 | reverts batch to `originalState`, **only if it is still at 527** | batch only | none | yes, `rollbackFor = Exception.class` — but the body catches and logs every exception, so a failed revert does not propagate |
-| `finalizeBatchIfComplete(Long)` | 383 | rolls batch to `FINISHED` or `CANCELED` depending on child state (all orders ≥ FINISHED; `CANCELED` only if all are) | batch, Customerorder | none | **yes** (`@Transactional`, `:382`) — ⚠ the earlier "NOT transactional" claim was wrong. Not called by `closeBOL`, which finalizes batches with its own bulk query (`BillofladingService:801-822`) |
+| `requireNotYetActivated(CustomerorderBatch)` | 420 | writes nothing; refuses a batch already at state ≥ 520 (SBDEV-4038) | none | none | not annotated |
+| `activateBatchOnLane(Location, CustomerorderBatch)` ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12) | 445 | nothing itself: re-reads the batch by id (no lock), then `requireNotYetActivated` → `assignStagingLaneToOrderBatch` → `activateOrderBatch` on that copy, so a failed activation no longer leaves the batch at 525 holding its lane | batch | none | yes, `tenantTransactionManager`, `rollbackFor={BusinessException, FacadeException}` |
+| `activateOrderBatch(CustomerorderBatch)` | 453 | `ORDER_BATCH_ACTIVATED` (520) | batch | none | **not annotated** (no `@Transactional` on the method; a caller's transaction, if any, applies — on the activate route that is `activateBatchOnLane`'s, SBDEV-4109) |
+| `assignStagingLaneToOrderBatch(Location, CustomerorderBatch)` | 1276 | `ORDER_BATCH_STAGING_LANE_ASSIGNED` (525); (SBDEV-4107) **refuses a non-CLUB batch first, whatever its state** ("not a club batch; only club batches take a staging lane"), then state ≥ 527, then a batch with no active orders (order corrected 2026-11-28: the CLUB check precedes the state guard, `98fc202a`). **SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12):** locks the lane row (`locationRepository.lockById`) before the availability query, so a request that waited on another assign sees its commit; writes with `saveAndFlush` and maps a `uq_customerorder_batch_open_staginglane` violation (partial unique index on open **CLUB** batches, `state < 530 AND type = 'CLUB'`, V2.2.51) to the same "staging lane is not available anymore" refusal | batch | none | yes, `tenantTransactionManager`, `rollbackFor={BusinessException, FacadeException}` |
+| `validateClubLine(CustomerorderBatch)` / `validateClubLine(CustomerorderBatch, ClubRunLease)` | 725 / 848 | `ORDER_BATCH_CLUB_RUN_IN_PROGRESS` (527); the lease overload also resumes a 527 recorded by the same job (§8A.3) | batch | none | yes, same attributes |
+| `runClubLine(CustomerorderBatch)` | 1185 | drives Phases 1–3 via `self.*` proxy calls; **not `@Transactional` on purpose** (class comment `:1174-1182`) | batch, Customerorder, CustomerorderPosition, Unitload, Stockunit | none directly — the RELEASED/PICKING/FINISHED_PICKING outbox rows are written inside `finalizeClubLine` | no — each phase opens its own short tx. There is **no Phase 4** in the code |
+| `finalizeClubLine(Long batchId, List<Customerorder>)` / `(…, ClubRunLease)` | 906 / 890 | `ORDER_BATCH_CLUB_RUN_FINISHED` (530) at `:929`; orders and positions → `PACKED` by bulk update (`:908-909`) | batch, Customerorder, CustomerorderPosition | yes — enqueues RELEASED → STARTED → FINISHED via `outboxService` in the same tx (§6.2) | yes |
+| `rollbackClubLineState(Long batchId, int originalState)` | 1151 | reverts batch to `originalState`, **only if it is still at 527** | batch only | none | yes, `rollbackFor = Exception.class` — but the body catches and logs every exception, so a failed revert does not propagate |
+| `finalizeBatchIfComplete(Long)` | 388 | rolls batch to `FINISHED` or `CANCELED` depending on child state (all orders ≥ FINISHED; `CANCELED` only if all are) | batch, Customerorder | none | **yes** (`@Transactional`, `:387`) — ⚠ the earlier "NOT transactional" claim was wrong. Not called by `closeBOL`, which finalizes batches with its own bulk query (`BillofladingService:801-822`) |
 
 ---
 
@@ -166,21 +169,21 @@ All under `/v3/clubLine/...`, each `@RequiresFunction(WEB_UI_VIEW_CLUB_LINE)`. D
 | Endpoint | Method | Line | Purpose |
 |---|---|---|---|
 | `/orderBatch/{orderBatchId}` | GET | 80 | Fetch batch details |
-| `/assignStagingLane/{orderBatchId}/{locationId}` | GET | 106 | Assign staging lane |
-| `/unlinkStagingLane/{orderBatchId}` | GET | 133 | Remove staging lane |
-| `/activateBatch/{orderBatchId}/{locationId}` | GET | 158 | `requireNotYetActivated` → assign lane (525) → activate (520); combined |
-| `/runClubLine/{orderBatchId}` | GET | 187 | **Main** — execute the run (§3 Phase 1–4). ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06): with `WMS_CLUBLINE_ASYNC` on (default) it submits a job and waits up to 45 s (§8A.7); with `'0'` it runs inline as before |
-| `/clubRunJobs/{orderBatchId}` | POST | 256 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) submit an async run, `202 {jobId,state,batchid}` (§8A.7) |
-| `/clubRunJobs/{jobId}` | GET | 274 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) job status (§8A.7) |
-| `/clubRunJobs/byBatch/{orderBatchId}` | GET | 287 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) latest job of a batch (§8A.7) |
-| `/openClubRun` | GET | 321 | List open runs (paginated) |
-| `/closedClubRun` | GET | 335 | List closed runs |
-| `/activeClubRun` | GET | 349 | List in-progress runs |
-| `/inactiveClubRun` | GET | 363 | List `ORDER_BATCH_ACTIVATED` runs |
-| `/skus` | POST | 371 | SKU inventory overview for batch |
-| `/unitLoads` | POST | 380 (body flags validated, SBDEV-3328: `orderBatchId` / `onlyStagingLocation` required, a bad id is a 422) | Available unit loads for batch |
-| `/parcels` | POST | 418 | Order / parcel detail list |
-| `/availableStagingLanes` | GET | 428 | Staging lanes available for assignment |
+| `/assignStagingLane/{orderBatchId}/{locationId}` | GET | 106 | Assign staging lane (`assignStagingLaneToOrderBatch`, its own transaction); a lost optimistic lock or a lane-lock timeout is answered in the 200 `{errors}` body, not a 409 (SBDEV-4132 ✓ merged(SBDEV-4132: #674 9ec360f9, 2026-11-12)) |
+| `/unlinkStagingLane/{orderBatchId}` | GET | 144 | Remove staging lane |
+| `/activateBatch/{orderBatchId}/{locationId}` | GET | 169 | `activateBatchOnLane`: `requireNotYetActivated` → assign lane (525) → activate (520) in one transaction (SBDEV-4109 ✓ merged(SBDEV-4109: #666 3690a730, 2026-11-12)); a lost optimistic lock or a lane-lock timeout is answered in the 200 `{errors}` body, not a 409 (also SBDEV-4109) |
+| `/runClubLine/{orderBatchId}` | GET | 208 | **Main** — execute the run (§3 Phase 1–4). ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06): with `WMS_CLUBLINE_ASYNC` on (default) it submits a job and waits up to 45 s (§8A.7); with `'0'` it runs inline as before |
+| `/clubRunJobs/{orderBatchId}` | POST | 277 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) submit an async run, `202 {jobId,state,batchid}` (§8A.7) |
+| `/clubRunJobs/{jobId}` | GET | 295 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) job status (§8A.7) |
+| `/clubRunJobs/byBatch/{orderBatchId}` | GET | 308 | ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) latest job of a batch (§8A.7) |
+| `/openClubRun` | GET | 342 | List open runs (paginated) |
+| `/closedClubRun` | GET | 356 | List closed runs |
+| `/activeClubRun` | GET | 370 | List in-progress runs |
+| `/inactiveClubRun` | GET | 384 | List `ORDER_BATCH_ACTIVATED` runs |
+| `/skus` | POST | 392 | SKU inventory overview for batch |
+| `/unitLoads` | POST | 401 (body flags validated, SBDEV-3328: `orderBatchId` / `onlyStagingLocation` required, a bad id is a 422) | Available unit loads for batch |
+| `/parcels` | POST | 439 | Order / parcel detail list |
+| `/availableStagingLanes` | GET | 449 | Staging lanes available for assignment |
 
 Separate **transfer** endpoints for individual club-order relocations:
 
@@ -189,7 +192,7 @@ Separate **transfer** endpoints for individual club-order relocations:
 | `/v3/transfers/transferOrder/{customerOrderId}` | GET | `TransfersController:77` | Transfer one club order (calls `BillofladingService.transferOrder()`) |
 | `/v3/transfers/transferOrderByOrderBatchId/{orderBatchId}` | GET | `TransfersController:103` | Transfer all orders in batch |
 
-`transferOrder` is specifically for club-order movement to a transfer lane — it sets `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED` and nulls `staginglaneId` (`BillofladingService.transferOrder:910`, writes at `:1011-1012`). Since SBDEV-3311 it also enqueues the RELEASED and STARTED OMS notifications for the transfer order (deliberately **not** FINISHED_PICKING, see the comment at `:1026-1050`).
+`transferOrder` is specifically for club-order movement to a transfer lane — it sets `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED` and nulls `staginglaneId` (`BillofladingService.transferOrder:910`, writes at `:1010-1011`). Since SBDEV-3311 it also enqueues the RELEASED and STARTED OMS notifications for the transfer order (deliberately **not** FINISHED_PICKING, see the comment at `:1026-1050`).
 
 ---
 
@@ -232,12 +235,12 @@ Archived bug `Club_Order_Cancellation_OMS_Fix` was a post-commit ordering issue 
 
 ### 6.2a Chunked picking notifications (SBDEV-3310) — **off everywhere; chunk size stays 1**
 
-`finalizeClubLine` reads the per-tenant sysprop `WMS_CLUBLINE_OMS_CHUNK_SIZE` (`resolveClubLineOmsChunkSize`, `CustomerorderBatchService:661`) and picks the row shape (`:915-920`):
+`finalizeClubLine` reads the per-tenant sysprop `WMS_CLUBLINE_OMS_CHUNK_SIZE` (`resolveClubLineOmsChunkSize`, `CustomerorderBatchService:691`) and picks the row shape (`:945-950`):
 
 | Value | Shape | Idempotency keys |
 |---|---|---|
 | `1`, blank, non-numeric or `< 1` (the code default `DEFAULT_CLUB_LINE_OMS_CHUNK_SIZE` = 1, `WmsConstants.SYSTEM_PROPERTY_CLUBLINE_OMS_CHUNK_SIZE_DEFAULT_VALUE`; seeded `'1'` by `V2.2.29`) | one outbox row per order per status (`enqueueClubNotificationsPerOrder`), aggregate `CUSTOMER_ORDER/<coId>` | `CO-PICKING-RELEASED-<coId>`, `CO-PICKING-STARTED-<coId>`, `CO-PICKED-<coId>` |
-| `2 … 300` (clamped at `CLUBLINE_OMS_CHUNK_SIZE_CEILING` = 300) | one row per chunk per status (`enqueueClubNotificationsChunked`, `:1048`), aggregate `CLUB_BATCH_CHUNK` on `LANE_CLUB` | `CO-PICKING-RELEASED-B<batchId>-C<i>`, `…STARTED…`, `CO-PICKED-B<batchId>-C<i>` |
+| `2 … 300` (clamped at `CLUBLINE_OMS_CHUNK_SIZE_CEILING` = 300) | one row per chunk per status (`enqueueClubNotificationsChunked`, `:1078`), aggregate `CLUB_BATCH_CHUNK` on `LANE_CLUB` | `CO-PICKING-RELEASED-B<batchId>-C<i>`, `…STARTED…`, `CO-PICKED-B<batchId>-C<i>` |
 
 **Decision: the PRD rollout of a larger value was dropped (2026-11-05); every tenant stays at 1** — `V2.2.48` rewrote the config-UI description to "Keep at 1 … larger chunks are not safe yet" and the `enqueueClubNotificationsChunked` javadoc records why (a chunk's OMS verdict is all-or-nothing; no recovery path for a terminal chunk; per-record verdict handling SBDEV-2736 Phase 2 is a prerequisite). Do **not** document or set a larger value as live. Do not change the value while any club batch is mid-finalize or queued for replay: the key namespaces differ, so the unique-key double-send guard stops working (same javadoc).
 
@@ -256,7 +259,7 @@ try {
 }
 ```
 
-`rollbackClubLineState` (`:1121`) is declared `@Transactional(rollbackFor = Exception.class)`. It is called through the `self` proxy from the non-transactional `runClubLine`, so it is its own transaction (Phase 1 had already committed the `ORDER_BATCH_CLUB_RUN_IN_PROGRESS` change). It reverts only if the batch is still at 527, and its body catches and logs every exception, so **a failed revert is swallowed (ERROR log `Failed to rollback batch … state`) and the batch stays at 527**, requiring admin intervention. The inline path's own failure is rethrown afterwards. This is the inline path only; the async path (§8A) uses `failJob`.
+`rollbackClubLineState` (`:1151`) is declared `@Transactional(rollbackFor = Exception.class)`. It is called through the `self` proxy from the non-transactional `runClubLine`, so it is its own transaction (Phase 1 had already committed the `ORDER_BATCH_CLUB_RUN_IN_PROGRESS` change). It reverts only if the batch is still at 527, and its body catches and logs every exception, so **a failed revert is swallowed (ERROR log `Failed to rollback batch … state`) and the batch stays at 527**, requiring admin intervention. The inline path's own failure is rethrown afterwards. This is the inline path only; the async path (§8A) uses `failJob`.
 
 ⚠ unverified 2026-11-11: that this is the only codebase location that "reverts" a state transition (not re-surveyed). Do not copy this pattern elsewhere without understanding Phase-1-commits-before-Phase-2 semantics.
 
@@ -437,7 +440,7 @@ Read from wms2-web-ui branch `SBDEV-4007` @ `3e11d3b` (`git diff 8eb11fe..3e11d3
 8. **Auto-release to transfer lane** (archived plan `Auto_Release_Club_Transfer_Lane_Fix`, `4-Archieves/wms2/plan/260320-…`) — the `/v3/transfers/transferOrder/{id}` path writes `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED` and nulls `staginglaneId` on each transfer. Bulk-transfer-by-batch (`/transferOrderByOrderBatchId`) must iterate — there is no single-query bulk version.
 9. **Pessimistic batch lock during `runClubLine`** — ⚠ **CORRECTED ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06): it does not span the run.** A cancel on a running batch takes the batch lock only after any in-flight validate/finalize transaction commits, then is **refused** (not queued) while the batch is at 527 (§7 row 2). "Cancel hung" therefore means a validate or finalize transaction is slow (a large batch's finalize does ~3,885 rows, §9.13), not that the whole run is holding the lock. After a refusal the admin must retry once the job is DONE or FAILED (§8A).
 10. **`OrderBatchType` matters**. Only `CLUB`-typed batches go through the club flow. Non-CLUB batches follow a different path even through the same entry points. Check `orderBatch.getType()` before assuming club semantics.
-11. **⚠ `ClubLineSkuDto.amountAvailable` GATES the "Run Club Line" button — it is not a display value.** `CustomerorderBatchService.getClubLineSKUOverview` (`:1594`) fills it from `StockunitRepository.getAmountAvailable(staginglaneId, itemdataId)`, a **single-location** query, and `clubRuns/itemsTable.vue`'s `disableRun` computed blocks the button while **any** line has `amountAvailable < amountRequired`. ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) `disableRun` also blocks while `isClubRunning`, which P2 widened to include a QUEUED/RUNNING job (§8A.9); the stock gate itself is unchanged, and a FAILED job does not disable the button. **Repointing it at a warehouse-wide figure enables the run against an EMPTY lane.** ⚠ Its `else` arm is also load-bearing: leaving `amountAvailable` null makes `null < required` **false** in JavaScript, so `disableRun` returns false and the button enables — the same regression by a side door. SBDEV-2951 therefore added a **separate additive** `amountOnHand` field and an "On hand" column, kept the `Total at Lane` header, and left every gate untouched. This flow shares that DTO and both SKU-overview shapes with the transfer flow, so **a change to one must be made to both** — they have drifted before (the club copy carried a dead `amount != 0` branch the transfer copy lacked, collapsed by SBDEV-2951). See [wms2-transfer-order-workflow.md](./wms2-transfer-order-workflow.md) §10 item 12 and plan `SBDEV-2951-transfer-club-available-counts-lane-only`.
+11. **⚠ `ClubLineSkuDto.amountAvailable` GATES the "Run Club Line" button — it is not a display value.** `CustomerorderBatchService.getClubLineSKUOverview` (`:1646`) fills it from `StockunitRepository.getAmountAvailable(staginglaneId, itemdataId)`, a **single-location** query, and `clubRuns/itemsTable.vue`'s `disableRun` computed blocks the button while **any** line has `amountAvailable < amountRequired`. ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06) `disableRun` also blocks while `isClubRunning`, which P2 widened to include a QUEUED/RUNNING job (§8A.9); the stock gate itself is unchanged, and a FAILED job does not disable the button. **Repointing it at a warehouse-wide figure enables the run against an EMPTY lane.** ⚠ Its `else` arm is also load-bearing: leaving `amountAvailable` null makes `null < required` **false** in JavaScript, so `disableRun` returns false and the button enables — the same regression by a side door. SBDEV-2951 therefore added a **separate additive** `amountOnHand` field and an "On hand" column, kept the `Total at Lane` header, and left every gate untouched. This flow shares that DTO and both SKU-overview shapes with the transfer flow, so **a change to one must be made to both** — they have drifted before (the club copy carried a dead `amount != 0` branch the transfer copy lacked, collapsed by SBDEV-2951). See [wms2-transfer-order-workflow.md](./wms2-transfer-order-workflow.md) §10 item 12 and plan `SBDEV-2951-transfer-club-available-counts-lane-only`.
 
 12. **⚠ A club run is refused above `WMS_CLUBLINE_MAX_BATCH_SIZE` active orders, and the cap has ONE surface — the sysprop.** Checked in `validateClubLine` (grep `"exceeds maximum allowed ("`), *after* the pessimistic lock and the staging-lane stock check, so an over-cap run still takes the lock and runs the O(n) stock validation before rejecting. Seeded at **5000** by `V2.2.27` (SBDEV-3304); a tenant with no row falls back to `CustomerorderBatchService.DEFAULT_MAX_CLUB_LINE_BATCH_SIZE`, which reads the same constant, so seeded and unseeded resolve identically. Non-numeric, blank or `< 1` falls back and logs — a `0` row would otherwise reject **every** club run in that tenant, including single-order ones — and a value above `CLUBLINE_MAX_BATCH_SIZE_CEILING` (10 000) clamps, as a typo guard rather than a throughput statement.
 
@@ -467,6 +470,7 @@ Read from wms2-web-ui branch `SBDEV-4007` @ `3e11d3b` (`git diff 8eb11fe..3e11d3
 |---|---|---|---|
 | 2026-04-19 | `CustomerorderBatchService` methods (activateOrderBatch, assignStagingLaneToOrderBatch, runClubLine, finalizeClubLine, rollbackClubLineState, cancelBatch, finalizeBatchIfComplete); `ClubLineController` all endpoints; `TransfersController` endpoints; `BillofladingService.transferOrder` + `closeBOL` batch-cascade; `ManageOrderService` club-specific UUID path; OMS callback wiring | All file:line refs confirmed against `src/main/java` | Code read (grep-based) |
 | 2026-06-01 | SBDEV-2381: Phase-4 fire-and-forget RELEASE/PICKING_STARTED/PICKING_FINISHED removed from `runClubLine`; now `outboxService.enqueue` per CO in-tx inside `finalizeClubLine` (ascending ids, failed enqueue rolls back finalize). `ManageOrderService.customerOrderReleaseForPicking/customerOrderPickingStarted/customerOrderPicked` retired to no-op shims. §6.2 table + §8 Phase-3/4 boundaries updated. | Confirmed against `CustomerorderBatchService.finalizeClubLine` / `runClubLine` and `ManageOrderService` shims (PR #35, commits 567fba3 + 41ad7d3) | Code read (grep-based) |
+| 2026-11-28 | targeted, vs `origin/develop` @ `6f7d5f7d` (`df30fa62..6f7d5f7d`: 285 commits, 40 first-parent; code read via `git show`/`git grep` only): §3-§5 against the `CustomerorderBatchService`, `ClubLineController`, `WmsConstants` diffs | Fixed: `assignStagingLaneToOrderBatch` checks CLUB **before** the ≥ 527 state guard (`98fc202a`, in #665); `activateBatch` is a GET and now runs guard + lane + activate in one transaction via new `activateBatchOnLane` (SBDEV-4109, #666 `3690a730`, 2026-11-12; new §4 row), with lock-loss / lane-lock timeouts answered in the 200 `{errors}` body; `assignStagingLane` does the same (SBDEV-4132, #674 `9ec360f9`). §4 and §5 "Line" columns and in-diagram anchors re-mapped (`CustomerorderBatchService` +5..+52, `ClubLineController` +11..+21); file:line anchors into files changed since `df30fa62` were re-mapped by a line-alignment of each file between the two SHAs, and every remapped anchor was content-checked (the cited line's text is identical at both SHAs; 212 checks, 0 mismatches). An anchor that was already off at `df30fa62` keeps its offset. No cited constant removed. last_verified NOT bumped (not a full-doc pass) | Claude (lane 6/7) |
 
 | 2026-09-10 | **SBDEV-3304 — club-line size cap.** Added the Phase-1 size-cap step (§3), landmines §9.12 (the cap and its single surface) and §9.13 (why raising it does not shorten a run). Replaced two stale line citations — the doc pointed at `CustomerorderBatchService:606` and `:689`, which are now a blank line and `return sb.toString();` respectively — with method names, which relocate themselves. **Scope note: this was NOT a full re-verification of the document**, so `last_verified` is deliberately left at 2026-06-01 and the doc remains overdue. Only the cap path was read. | §3, §9 updated; the rest unverified since 2026-06-01 | Claude (SBDEV-3304), on Nam's request |
 | 2026-09-14 | **SBDEV-3354 — `cancelBatch` deleted.** Four claims in this doc named `CustomerorderBatchService.cancelBatch` as the club batch-cancel path: the §6 method table row, the §6 OMS callback table, the §7 cancellation-paths table (two of its three rows) and the §8 transaction-boundary bullet asserting batch-atomicity. The method had no route, no caller and no production message; it was deleted. All four now describe the real path — `OrderRestController.cancelPositions` looping `cancelOrder`, one transaction per order, partial success possible. **Scope: the `cancelBatch` claims only** — `last_verified` stays at 2026-06-01 and the doc remains overdue. | `git grep` on `origin/develop` (1 `src/main` occurrence → 0; positive control 54 in `src/test`) plus Hydra PRD `outbox_message`: 0 rows of the pair only `cancelBatch` wrote, against a positive control of 3 rows of the same `process_type` under `aggregate_type='CUSTOMER_ORDER'`. | SBDEV-3354 implementation |

@@ -1,6 +1,6 @@
 ---
 name: sbdev3253-sampler-rerun-on-mac
-description: "SBDEV-3253 DECIDED 2026-11-10: AC-5 (a) no code change — 0 lock waits on PRD business day; do NOT re-sample; remaining = cron-replica app metrics + log_lock_waits (infra)"
+description: "SBDEV-3253 DECIDED 2026-11-10 (Linux-box run merged 11-24, decision unchanged): AC-5 (a) no code change — 0 lock waits on PRD business day; do NOT re-sample; remaining = cron-replica app metrics + log_lock_waits (infra)"
 metadata:
   node_type: memory
   type: project
@@ -19,6 +19,10 @@ SBDEV-3253 (lock contention / statement_timeout measurement) — the original 20
 - Check the window's weekday before trusting zeros — a weekend window is not a business day.
 
 - **2026-11-10 DECIDED, AC-5 (a).** Business-day run `run-2026-11-09/`: 0 ungranted locks on 3 DBs over ET morning + PT morning; only >30 s statement = wineco CleanUpOldMessagesJob DELETE, 205 s, IO-bound, unblocked. Gaps: 7.3 h DB-unreachable outage 11-09 19:12Z→11-10 02:28Z (ERR rows, not sleep); wh02_shipitez thread crashed 04:51Z (sampler has a thread-crash bug — fix before any reuse). Next instrument is `log_lock_waits=on` (infra), not another run. Side proposal on 3253: index message(created).
+
+- **2026-11-24 merged the Linux-box 10-09→10-13 run** (`owl/.omc/research/SBDEV-3253/data/*.tsv` on Linux; psql `sampler.sh`). It has 3 real wineco lock waits (Stockunit PK `FOR NO KEY UPDATE`, ≤1.2 s) and a wineco peak of 12 in use (>2×5 → ≥3 pools). Decision (a) is unchanged; addendum comment posted. Both windows are now merged, so nothing remains to merge. Remaining = infra only (AC-1, AC-4 app side + replica count, log_lock_waits).
+- **2026-11-25 AC-4 public replica done:** PRD /actuator/prometheus as panderson (wineco realm, key wsl-wineco, X-Tenant-ID wineco). JVM up since 11-16, 0 hikaricp timeout_total over about 2.17 M acquisitions. Pool max is now 10 for wine-wsl and ship-c1wh. Left = the cron replica (AC-1 + its pools) and the leak-log grep, both infra. Reader: session scratchpad `prd/read.sh` (ephemeral).
+- **2026-11-25 CLOSED** on (a). The infra-only remainder (cron-replica metrics, leak grep, replica count, log_lock_waits) is SBDEV-4218, linked, priority low. Reopen 3253 only if 4218 shows cron-replica pool timeouts or a leak warning on a lock-waiting connection.
 
 **Why:** a rerun burns 3 days of wall clock; knowing where each window's data lives avoids a third run.
 **How to apply:** on resuming SBDEV-3253, check `run/` first, and ask about the Linux-box copy before re-sampling. Related: [[wms2-no-pipeline-runs-tests]], [[use-wineco-prd-for-data-validation]].

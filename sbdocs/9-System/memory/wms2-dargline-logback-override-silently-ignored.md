@@ -1,6 +1,6 @@
 ---
 name: wms2-dargline-logback-override-silently-ignored
-description: "mvn test -DargLine=-Dlogback.configurationFile=... has NO effect in wms2-api; a logging control built on it is vacuous"
+description: "mvn test -DargLine=... has NO effect in wms2-api (logback, locale); JAVA_TOOL_OPTIONS does reach the surefire fork"
 metadata:
   type: feedback
 ---
@@ -19,3 +19,9 @@ with `((ch.qos.logback.classic.Logger) LoggerFactory.getLogger(X.class)).setLeve
 the test, restore it in `finally`, and mutation-check that removing the fix turns it red. Never trust any
 `-DargLine` system-property override in this repo without first showing it changes an outcome. The pattern
 is in `common/fixtures/ErrorLogCapture` + `unit/common/ErrorLogCaptureTest`.
+
+**What does reach the fork: `JAVA_TOOL_OPTIONS`** (measured 2026-11-18, SBDEV-4145). `-DargLine="-Duser.language=en
+-Duser.country=AU"` left a locale mutant alive; `JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.country=AU" mvn test …`
+killed it. Use it when the property must be set at JVM launch, e.g. a `static final DateTimeFormatter` captures
+`Locale.getDefault(FORMAT)` at class load, so an in-test `Locale.setDefault` is too late to see it. Also: Asia/Tokyo prints
+`JST` in every JDK 21 locale, so a locale test needs a zone whose name varies (America/Chicago → `GMT-06:00` in en-AU).

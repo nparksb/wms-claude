@@ -30,6 +30,7 @@ Filename convention: `YYMMDD-kebab-description.md` (date-prefixed) or a stable t
 
 | Report | Scope | Created |
 |---|---|---|
+| [OWL Development sheet — ClickUp status sync and ticket priorities](261201-owl-development-sheet-sync-and-priorities.md) | both | 2026-12-01 |
 | [WMS v2 transaction audit — propagation, locking, side effects, jobs](261111-wms2-transaction-audit.md) | wms2 | 2026-11-11 |
 | [SBDEV-3132 P0 — Honeywell scan-detection spike (WineCo) — pending device run](261028-sbdev-3132-p0-honeywell-scan-spike.md) | wms2 | 2026-10-28 |
 | [Returns audit linkage — field map (SBDEV-3736)](261013-returns-audit-linkage-field-map.md) | wms2 + oms2 | 2026-10-13 |
