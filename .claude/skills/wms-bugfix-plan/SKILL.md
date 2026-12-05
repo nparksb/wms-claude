@@ -46,6 +46,7 @@ Decide v1 vs v2 BEFORE analyzing. Ask the user if ambiguous.
 | Signal | Version |
 |--------|---------|
 | Stack trace references `net.aim_ai.wms.*` + `javax.persistence` | **v1** (Java 8, Spring Boot 2.3.7) |
+| Stack trace references `net.siteboss.wms.*` | **v2** (root package renamed from `net.aim_ai.wms` by SBDEV-4228; older v2 traces still say `net.aim_ai.wms`, so use the `jakarta`/`javax` row for those) |
 | Stack trace references `jakarta.persistence`, `@Transactional("tenantTransactionManager")` | **v2** (Java 21, Spring Boot 3.5.9) |
 | Error from mobile UI port :3001 | Could be either — ask |
 | Ticket mentioned without version | **Ask the user** |

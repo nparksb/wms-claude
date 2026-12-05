@@ -5,7 +5,7 @@ metadata:
   type: feedback
 ---
 
-The wms2-api `integration` test profile sets `rest.security.enabled=false` and excludes Boot's security auto-configs, so **no `BaseIntegrationTest` / `BaseControllerIntegrationTest` subclass runs any filter chain**. A path-authorization test written there returns 200 for every path. On SBDEV-3982 it got 200 with the fix in place, and `ClientControllerLegacyIntegrationTest`'s "swagger UI is served" check proves nothing about anonymity. The tell: the response carries no Spring Security headers (`X-Content-Type-Options`, `Cache-Control`).
+The wms2-api `integration` test profile sets `rest.security.enabled=false` (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): plus `rest.security.allow-disabled-for-tests=true`; since SBDEV-3172 P1 the app refuses to start on a non-`true` value (`SecurityEnabledStartupGuard`) unless that opt-out key is set, and only the test profiles `application-integration.properties` / `application-postgres-integration.properties` set it) and excludes Boot's security auto-configs, so **no `BaseIntegrationTest` / `BaseControllerIntegrationTest` subclass runs any filter chain**. A path-authorization test written there returns 200 for every path. On SBDEV-3982 it got 200 with the fix in place, and `ClientControllerLegacyIntegrationTest`'s "swagger UI is served" check proves nothing about anonymity. The tell: the response carries no Spring Security headers (`X-Content-Type-Options`, `Cache-Control`).
 
 A second trap in the same place: the test `application.properties` shadows main's and sets no `springdoc.*`, so the spec is served at `/v3/api-docs` under test, not at the production `/api-docs`.
 

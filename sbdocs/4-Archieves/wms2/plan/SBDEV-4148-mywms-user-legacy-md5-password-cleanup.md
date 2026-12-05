@@ -91,7 +91,9 @@ Read-only, 2026-11-15, counts/dates only (A§headline, A§6; dev re-derived by C
 | `wh01_hydra` PRD | 9 | 6 | 2 (seeds) | 1 | 2.2.45 |
 | `wh02_shipitez` PRD | 11 | 8 | 2 (seeds) | 1 | 2.2.45 |
 | dev `dev_wh01_om1` | 100 | 14 | 85 | 1 | 2.2.52 |
-| WineCo PRD | unmeasured (MCP down) — §5.1 | — | — | — | — |
+| WineCo PRD `wh01_om1_v2` (measured 2026-11-19, SBDEV-4173 AC-1) | 94 | 8 | 85 (incl. 2 seeds `= md5(name)`) | 1 | 2.2.48 |
+
+- WineCo PRD 2026-11-19 (psql, read-only, counts only): 86 non-sentinel; dead keys 1 + 1, **0 differ from the V2.2.00 placeholder** (md5 compare) → nothing to rotate. Fix D census on all 4 PRDs: ws 17 / non-ASCII 0, and the ws syskey set is byte-identical to dev's (md5 of sorted list) → dev's 0 flips carries; D3 closed. All 4 PRDs at head 2.2.48 that day.
 
 - Seed ids 0/1: `password = md5(name)` on every measured tenant (exactly 2 each). Method: `count(*) WHERE password = md5(name)`; blind spot: other weak hashes are undetectable without cracking.
 - `'!'` row: the V2.2.09 system user (no groups, no location, version 0) — not a write-path leak.

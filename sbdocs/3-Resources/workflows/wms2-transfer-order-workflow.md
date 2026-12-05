@@ -94,10 +94,10 @@ Source warehouse
   │   ├── parcel.carrierunitloadId = pallet.id
   │   ├── combineStock(...) for every existing unitload on the lane
   │   │     moves stock into parcel, empties then deletes source ULs
-  │   ├── Customerorder.state = PACKED (650), parcelId = parcel.id       [line 1006]
-  │   ├── CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED (530) [line 1011]
+  │   ├── Customerorder.state = PACKED (650), parcelId = parcel.id       [lines 1005-1006]
+  │   ├── CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED (530) [lines 1010-1011]
   │   └── if WEBSERVICE_TRANSFER_PICKING_NOTIFICATIONS_ACTIVATED (default OFF):
-  │         outbox RELEASED + STARTED notifications (never FINISHED)     [line 1092+]
+  │         outbox RELEASED + STARTED notifications (never FINISHED)     [line 1091+]
   │
   ▼   Outbound BOL created (type = TRANSFER_INTRACOMPANY) — see wms2-bol-truck-loading-workflow §3
   │
@@ -129,15 +129,15 @@ Source warehouse
   │   Source warehouse closes the intracompany BOL — normally OMS, best-effort, after the destination accepted:
   │       PUT /rest/order/finishedTransfer     [OrderRestController.finishedTransfer]
   │       or the admin route GET /v3/billOfLading/closeIntraCompanyTransfer/{transferId}
-  │       [BillofladingService.finishTransfer(String), line 1586]
+  │       [BillofladingService.finishTransfer(String), line 1585]
   │
   ▼   BillofladingService.finishTransfer()
   │   ├── Pessimistic lock on BOL row
-  │   ├── Guard: BOL.type == TRANSFER_INTRACOMPANY                [line 1599]
+  │   ├── Guard: BOL.type == TRANSFER_INTRACOMPANY                [line 1597]
   │   ├── CANCELLED → refused; CLOSED → no-op; CREATED/OPEN/TRUCK_LOADING → runShippingPhase first (§4.3)
-  │   ├── BOL.state = CLOSED                                      [line 1667]
-  │   ├── Bulk JPQL: all BillofladingPosition.state = CLOSED      [line 1700]
-  │   └── Bulk transfer pallet Unitloads to SHIPPED location + Stockunit.entityLock = SHIPPED  [line 1771+]
+  │   ├── BOL.state = CLOSED                                      [line 1666]
+  │   ├── Bulk JPQL: all BillofladingPosition.state = CLOSED      [line 1699]
+  │   └── Bulk transfer pallet Unitloads to SHIPPED location + Stockunit.entityLock = SHIPPED  [line 1770+]
   │
   ▼   Terminal: BOL.state = CLOSED; transfer complete
 ```
@@ -152,13 +152,13 @@ At `service/TransferOrderService.java`:
 
 | Method | Line | Writes | TM |
 |---|---|---|---|
-| `activateAndAssignTransferLane(Location lane, Customerorder co)` | 130 | `co.state = CUSTOMER_ORDER_TRANSFER_LANE_ASSIGNED` (510) and `transferlaneId`, in ONE transaction (505 is never persisted); **refuses an order already at `>= 510`** ("is already active", SBDEV-4038); refuses a lane another open order holds (`getAvailableTransferLanesForUpdate`, `PESSIMISTIC_WRITE`). **SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12):** after that locked read it re-runs `getAvailableTransferLanes` as a second statement, so a request that waited on the lane lock sees the other order's commit; it writes with `saveAndFlush` and maps a `uq_customerorder_open_transferlane` violation to the same refusal. See landmine 13. Called by the activate route (`TransfersController.activateTransferOrder`). *(260629-activate-transfer-atomicity)* | `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})` |
+| `activateAndAssignTransferLane(Location lane, Customerorder co)` | 151 | `co.state = CUSTOMER_ORDER_TRANSFER_LANE_ASSIGNED` (510) and `transferlaneId`, in ONE transaction (505 is never persisted); **refuses an order already at `>= 510`** ("is already active", SBDEV-4038); refuses a lane another open order holds (`getAvailableTransferLanesForUpdate`, `PESSIMISTIC_WRITE`). **SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12):** after that locked read it re-runs `getAvailableTransferLanes` as a second statement, so a request that waited on the lane lock sees the other order's commit; it writes with `saveAndFlush` and maps a `uq_customerorder_open_transferlane` violation to the same refusal. See landmine 13. Called by the activate route (`TransfersController.activateTransferOrder`). *(260629-activate-transfer-atomicity)* | `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})` |
 | ~~`activateTransferOrder(Location lane, Customerorder co)`~~ | — | **Deleted under SBDEV-3183 (2026-10-20).** It had no caller in `src/main` and saved `505` with a lane held, the stranded shape 260629 removed. The controller handler of the same name is unaffected. | — |
-| `assignTransferLaneToTransferOrder(Location lane, Customerorder co)` | 90 | `co.state = CUSTOMER_ORDER_TRANSFER_LANE_ASSIGNED` (510); sets `transferlaneId`. **Refuses an order already past 510** (`state > 510`: "has already run … so its transfer lane can't change", SBDEV-4038), because Run Transfer leaves the order at PACKED 650 and re-setting 510 would put it back on the handheld list and past the run guard. Same post-lock re-check and index backstop as activate (SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12)). Called by `/assignTransferLane` and `/reassignTransferLane` | same |
-| `assignTransferLane(Customerorder co)` | 161 | `co.state = 510` (variant without location arg). ⚠ **No caller in `src/main`** (`grep -rn '\.assignTransferLane(' src/main/java` → no hits): dead code with no state guard | none |
-| `unlinkTransferLaneFromTransferOrder(Customerorder co)` | 118 | clears `transferlaneId` **and sets `co.state = CUSTOMER_ORDER_ACTIVATED` (505)** — the only writer of 505 (`:124`; the old "no state change" cell was wrong, the reset was added to stop 510-without-lane rows NPE-ing `MobileTransferOrderService`). ⚠ **Unlike assign/activate it has no state guard** (§10 item 14) | `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})` *(added 2026-06-29, fix `260629-transfer-lane-leak-on-cancel`; previously **none** → ran on the `@Primary` landlord TM in auto-commit)* |
-| `isEnoughStockOnTransferLane(Customerorder co)` | 169 | validation only; returns error string or null | none |
-| `isEnoughStockOnTransferLane(Customerorder co, boolean partial)` | 178 | **SBDEV-1762** overload. `partial=false` (default/OFF) delegates to the single-arg exact-match gate (byte-identical). `partial=true` (per-tenant opt-in) uses **reserved-adjusted** availability (`amount − reservedamount`), keeps only the "not enough" block, and DROPS the "too much" + foreign-SKU rejects so mixed/excess stock can share the lane. | none |
+| `assignTransferLaneToTransferOrder(Location lane, Customerorder co)` | 95 | `co.state = CUSTOMER_ORDER_TRANSFER_LANE_ASSIGNED` (510); sets `transferlaneId`. **Refuses an order already past 510** (`state > 510`: "has already run … so its transfer lane can't change", SBDEV-4038), because Run Transfer leaves the order at PACKED 650 and re-setting 510 would put it back on the handheld list and past the run guard. Same post-lock re-check and index backstop as activate (SBDEV-4107 ✓ merged(SBDEV-4107: #665 fd712d7a, 2026-11-12)). Called by `/assignTransferLane` and `/reassignTransferLane` | same |
+| `assignTransferLane(Customerorder co)` | 213 | `co.state = 510` (variant without location arg). ⚠ **No caller in `src/main`** (`grep -rn '\.assignTransferLane(' src/main/java` → no hits): dead code with no state guard | none |
+| `unlinkTransferLaneFromTransferOrder(Customerorder co)` | 124 | clears `transferlaneId` **and sets `co.state = CUSTOMER_ORDER_ACTIVATED` (505)** — the only writer of 505 (`:145`; the old "no state change" cell was wrong, the reset was added to stop 510-without-lane rows NPE-ing `MobileTransferOrderService`). ⚠ **It had no state guard until SBDEV-4113** (now refuses `> 510` and `< 505` like its siblings; §10 item 14) | `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})` *(added 2026-06-29, fix `260629-transfer-lane-leak-on-cancel`; previously **none** → ran on the `@Primary` landlord TM in auto-commit)* |
+| `isEnoughStockOnTransferLane(Customerorder co)` | 221 | validation only; returns error string or null | none |
+| `isEnoughStockOnTransferLane(Customerorder co, boolean partial)` | 230 | **SBDEV-1762** overload. `partial=false` (default/OFF) delegates to the single-arg exact-match gate (byte-identical). `partial=true` (per-tenant opt-in) uses **reserved-adjusted** availability (`amount − reservedamount`), keeps only the "not enough" block, and DROPS the "too much" + foreign-SKU rejects so mixed/excess stock can share the lane. | none |
 
 ### 4.2 Pack step — `BillofladingService.transferOrder()`
 
@@ -170,25 +170,25 @@ Writes (in order inside one transaction):
 1. New pallet `Unitload` at transferlane (code `CODE_PACKAGING`).
 2. New parcel `Unitload` with `customerOrder.parcelexternalnumber`, `carrierunitloadId = pallet.id`.
 3. `combineStock(...)` per source UL on the lane — moves stock into parcel, empties source.
-4. `Customerorder.state = PACKED` (650) and `parcelId = parcel.id` — line 1006.
-5. `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED` (530), `staginglaneId = null` — line 1011.
+4. `Customerorder.state = PACKED` (650) and `parcelId = parcel.id` — lines 1005-1006.
+5. `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED` (530), `staginglaneId = null` — lines 1010-1011.
 6. SBDEV-1762 only when the partial-depletion sysprop is ON: throws "Transfer under-delivered" (rolling everything back) if a required SKU is unmet.
-7. SBDEV-3311, only when `WEBSERVICE_TRANSFER_PICKING_NOTIFICATIONS_ACTIVATED` is true (absent = OFF, ships dark): enqueues `ORDER_BATCH_PICKING_RELEASED` then `ORDER_BATCH_PICKING_STARTED` on the outbox (`BillofladingService.java:1092+`). `ORDER_BATCH_PICKING_FINISHED` is deliberately never sent for a transfer (owner decision 2026-09-10; see the comment above the gate).
+7. SBDEV-3311, only when `WEBSERVICE_TRANSFER_PICKING_NOTIFICATIONS_ACTIVATED` is true (absent = OFF, ships dark): enqueues `ORDER_BATCH_PICKING_RELEASED` then `ORDER_BATCH_PICKING_STARTED` on the outbox (`BillofladingService.java:1091+`). `ORDER_BATCH_PICKING_FINISHED` is deliberately never sent for a transfer (owner decision 2026-09-10; see the comment above the gate).
 
-`ORDER_BATCH_CLUB_RUN_FINISHED` has exactly two writers in `src/main`: this method (`:1011`) and `CustomerorderBatchService.finalizeClubLine` (`:899`).
+`ORDER_BATCH_CLUB_RUN_FINISHED` has exactly two writers in `src/main`: this method (`:1010`) and `CustomerorderBatchService.finalizeClubLine` (`:929`).
 
 Note the `ORDER_BATCH_CLUB_RUN_FINISHED` write on a transfer batch — it reuses the "batch ready for shipping" state semantic. Don't confuse with actual club-run finalization. See [wms2-club-run-workflow §5](./wms2-club-run-workflow.md).
 
 ### 4.3 Close step — `BillofladingService.finishTransfer()`
 
-At `service/BillofladingService.java:1586` (public `finishTransfer(String transferId)`, with the private `finishTransfer(Billoflading, boolean)` doing the close). `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})`.
+At `service/BillofladingService.java:1585` (public `finishTransfer(String transferId)`, with the private `finishTransfer(Billoflading, boolean)` doing the close). `@Transactional("tenantTransactionManager", rollbackFor={BusinessException, FacadeException})`.
 
 | Write | Line |
 |---|---|
-| Guard: BOL type must be `TRANSFER_INTRACOMPANY` | 1599 |
-| `BillOfLading.state = CLOSED` (TRANSFER → CLOSED) | 1667 |
-| Bulk JPQL: every `BillofladingPosition.state = CLOSED` | 1700 |
-| Bulk transfer pallet `Unitload`s to `SHIPPED` location; `entityLock = SHIPPED` | 1771+ |
+| Guard: BOL type must be `TRANSFER_INTRACOMPANY` | 1597 |
+| `BillOfLading.state = CLOSED` (TRANSFER → CLOSED) | 1666 |
+| Bulk JPQL: every `BillofladingPosition.state = CLOSED` | 1699 |
+| Bulk transfer pallet `Unitload`s to `SHIPPED` location; `entityLock = SHIPPED` | 1770+ |
 
 **From which states (SBDEV-3286 Phase 3, SBDEV-3728).** `finishTransfer` finishes a BOL from any non-terminal state, not only `TRANSFER`, because OMS calls it best-effort and completes the transfer whatever WMS answers. `CLOSED` is a no-op; `CANCELLED` is refused, and the refusal reason is returned as the 400 `description` and stored as the FAILED message row's `answer`. A BOL still at `CREATED` / `OPEN` / `TRUCK_LOADING` first runs closeBOL's shipping phase (`runShippingPhase` — orders and order positions `FINISHED`, batches finalised and their staging lane released, `shipped` date, `TRANSFER_IN_SHIPPING` audit, `ORDER_BATCH_SHIPPED` enqueued), then the close above. That notification reaches OMS after it completed the transfer; OMS treats it as a replay (`LegacyTransferShipService`: destination `createTransfer` answers "already exists", the parcel is already `DELIVERED`). The line numbers in this table were refreshed 2026-11-11 against `df30fa62` and will drift again; grep the quoted writes.
 
@@ -252,7 +252,7 @@ Writes:
 
 ## 6. OrderBatchType Semantics
 
-From `service/WmsConstants.java:704–714` (`OrderBatchType`):
+From `service/WmsConstants.java:714-719` (`OrderBatchType` constants; class at `:709`):
 
 | Type | Purpose |
 |---|---|
@@ -325,7 +325,7 @@ Mobile page `/mobile/transfer-order` — role gate is `WEB_UI_VIEW_TRANSFER_ORDE
 1. **~~Two transactions to activate~~ — resolved.** `/activateTransferOrder/{id}/{loc}` is one transaction (`activateAndAssignTransferLane`); an order can no longer be stranded at 505-with-lane by activation. What remains: state 505 now means "unlinked" (lane cleared by `/unlinkTransferLane`), so a 505 order with a null lane is expected, not a defect; re-activate it. A **510 order with a null lane** is the invariant violation (`MobileTransferOrderService.updateOrderList` logs and skips it, `:122`).
 2. **`closeBOL` does NOT terminate an intracompany transfer.** Source-side close leaves BOL in `TRANSFER`. Operators who expect the order "shipped" at this point are wrong — it's still in-flight. Only `finishTransfer` at the destination finalizes.
 3. **`finishTransfer` requires BOL type `TRANSFER_INTRACOMPANY`.** Invoking it on a non-transfer BOL throws `BusinessException`. Don't copy the endpoint pattern for other BOL types.
-4. **`BillofladingService.transferOrder` sets `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED`** even for non-club batches (`BillofladingService.java:1011`). This state name is misleading — it means "batch is packed and ready to ship," not "club run finished." Don't narrow the semantic on a refactor.
+4. **`BillofladingService.transferOrder` sets `CustomerorderBatch.state = ORDER_BATCH_CLUB_RUN_FINISHED`** even for non-club batches (`BillofladingService.java:1010`). This state name is misleading — it means "batch is packed and ready to ship," not "club run finished." Don't narrow the semantic on a refactor.
 5. **`TRANSFER_OFFSITE` behaves differently from `TRANSFER_INTRACOMPANY`.** Offsite BOLs skip the `TRANSFER` state and close directly. If you generalize "transfer" logic, the `type` field branches are load-bearing.
 6. **`WEBSERVICE_ACCEPT_TRANSFER` fires at destination, NOT at source.** Source-side `WEBSERVICE_ORDER_BATCH_SHIPPED` fires at `closeBOL`. OMS needs both to close the round-trip — if destination never accepts, the transfer sits in `TRANSFER` state indefinitely.
 7. **Entity locks persist during in-flight phase.** `Unitload.entityLock = TRANSFER` + `Stockunit.entityLock = TRANSFER` prevent accidental re-use of the stock at source. Clearing these via SQL to "recover" a stuck transfer is the wrong fix — invoke `finishTransfer` with the correct `transferId`.
@@ -379,5 +379,6 @@ Mobile page `/mobile/transfer-order` — role gate is `WEB_UI_VIEW_TRANSFER_ORDE
 | 2026-04-19 | `TransferOrderService` (6 methods), `TransfersController` (14 endpoints), `BillofladingService.transferOrder` (line 702), `BillofladingService.finishTransfer` (line 898), `AdviceService.acceptTransferAdvice` (line 356), `OrderBatchType` constants, `MobileTransferOrderService`, OMS callback wiring | All file:line refs confirmed against `src/main/java` | Code read (grep-based) |
 | 2026-07-23 | SBDEV-1762 implemented on `feature/SBDEV-1762-transfer-lane-club-like-depletion`: `TransferOrderService.isEnoughStockOnTransferLane(co, boolean)` reserved-adjusted overload; `BillofladingService.transferOrder`/`combineStock` partial-depletion behind the `TRANSFER_LANE_PARTIAL_DEPLETION_ACTIVATED` sysprop (default OFF); §4.1 + §10 item 11 added. States unchanged (CO→PACKED, batch→ORDER_BATCH_CLUB_RUN_FINISHED). 14 unit tests + verify script green. | §4.1/§10 updated; OFF byte-identical confirmed | Code read + unit suite |
 | 2026-11-11 | Re-verified against wms2-api `origin/develop` `df30fa62`: `TransferOrderService` (activate/assign/unlink state guards, 505 single writer, dead `assignTransferLane`), `TransfersController` (16 live routes; +`/parcels`, `/availableTransferLanes`), `BillofladingService.transferOrder` (>= PACKED guard, SBDEV-3311 gated notifications, anchors 910/1006/1011), `finishTransfer` (anchors 1586/1599/1667/1700/1771; any-non-terminal acceptance per SBDEV-3286/3728/3491 confirmed), `AdviceService.acceptTransferAdvice` (400; outbox at 452), accept routes (`/v3/advice/closeInboundBol`, not `/rest/advice/acceptTransfer`), `OrderRestController.finishedTransfer`. Corrected §1–§5, §7, §8, §10 item 1/4, §11; added §10 items 14–15. Not re-verified: §10 items 11–13 prose beyond the sysprop name, `under-delivered` text and the open SBDEV-4107 claim (code unchanged: no partial unique index in `db/migration`); ClickUp state of SBDEV-4107 not checked. | See corrections | Code read (grep-based) |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (5 shifted, 0 gone); historical log-row cites left as written; `last_verified` NOT bumped; + review fixes / exhaustive read: 23 fixed | Claude (cite-sweep lane) |
 
 **Re-verify every 90 days.** Next due: **2027-02-09** — transfer flow is stable; any new `OrderBatchType` value invalidates §6, and any change to the SBDEV-1762 partial-depletion path invalidates §10 item 11.

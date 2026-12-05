@@ -41,7 +41,7 @@
 - Shipped-ticket notes (on dev or later): [7 memories](hub-shipped-tickets.md) — SBDEV-3190, 3197, 3205, 3310, 3353, 3862, 3908
 - Tooling, shell, git, OMC, ClickUp quirks: [15 memories](hub-tooling-shell-git.md) — portability-check, LC_ALL=C, pgrep/pkill self-match, git add -A sweeps .omc, squash reset reverts peers, omc shim, ClickUp tables
 - [TenantWarehouseProvisioning busyLock IT is timing-flaky](tenant-provisioning-busylock-it-is-timing-flaky.md) — advisory-lock release race; rerun the failed CI job first
-- [SBDEV-3253 sampler — DECIDED](sbdev3253-sampler-rerun-on-mac.md) — 2026-11-10 AC-5 (a) no code change; do not re-sample; open = cron-replica metrics + log_lock_waits (infra)
+- [SBDEV-3253 sampler — DECIDED](sbdev3253-sampler-rerun-on-mac.md) — 2026-11-10 AC-5 (a) no code change; Linux-box run merged 11-24 (3 short waits, decision unchanged); AC-4 public 0 timeouts; CLOSED 11-25, infra rest → SBDEV-4218; do not re-sample
 - [DEV Keycloak token: sid yes, auth_time no](dev-keycloak-token-claims-sid-no-auth-time.md) — 7200 s lifetime; PRD/UAT unknown; claim names via env.sh + TOKEN_FILE
 - [Club OMS chunking rollout dropped](club-oms-chunking-rollout-dropped.md) — SBDEV-3310 chunk size stays 1 on ALL tenants; 4007 scoping/plan saying "set 100" is superseded; 3 prereqs before >1
 - [SDR If-Match on web-ui writes; FK 409 leaks SQL](sysprop-admin-save-has-no-optimistic-lock.md) — sysprop 4032/4046 + group/shipper/packaging/section/location 4066 on dev; never strip `created`; SDR `{cause,message}` 409 = raw SQL
@@ -52,3 +52,8 @@
 - [Targeted runs must include the rails](targeted-runs-must-include-the-rails.md) — no full suite locally? add *ArchTest + TenantCacheKeyUnitTest + *Contract*; SBDEV-4109 missed 3 rail reds
 - [OMS ReturnProcessingService is unreachable](oms-returnprocessingservice-is-unreachable.md) — ProcessReturnJob never dispatched; OMS return restock never runs; returns = RETURN advice (SBDEV-4127)
 - [Dev test: gate on the precondition](dev-probe-abort-on-failed-precondition.md) — 2026-11-13 failed flag flip (sysprop PATCH 405) sent a real label to SB1-TestLabel1; check, then exit
+- [UAT actuator = prometheus only](wms2-uat-actuator-prometheus-only.md) — no /actuator/metrics on UAT; wms_admin via uat-api client; uat-sdr-metrics.sh needs the prometheus path
+- [DB MCPs down: pglast pin unresolvable](db-mcp-down-pglast-pin-unresolvable.md) — all 15 postgres-mcp servers; fix = uvx --overrides pglast==7.23
+- [Long runs must be setsid-detached](long-runs-must-be-setsid-detached.md) — restarts kill subagents + bg bash; setsid nohup mvn, counts from surefire XML, Monitor the files
+- [Doc cite sweeps need an exhaustive read](doc-cite-sweeps-need-exhaustive-read.md) — diff-mapped sweep moved correct cites; samples said 3%, real 7.4%; shared-filter instruments not independent
+- [Green suite ≠ good jar](green-suite-does-not-grade-the-packaged-jar.md) — Boot 4 repackage drops <optional> deps; diff BOOT-INF/lib + java -jar smoke before merging packaging changes (SBDEV-3172 outage 2026-11-30)

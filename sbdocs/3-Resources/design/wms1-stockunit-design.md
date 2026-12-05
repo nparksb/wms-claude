@@ -4,6 +4,7 @@ status: active
 system: wms1
 last_verified: 2026-06-26
 verified_by: Claude (executor)
+reference_only: 2026-11-28
 tags: [wms1, stock, inventory, unitload, reservation]
 ---
 
@@ -18,6 +19,8 @@ tags: [wms1, stock, inventory, unitload, reservation]
 - Read this doc before touching any code path that reads or writes stock quantities, reservations, unit-load placement, or `entityLock` (picking, replenishment, cycle count, BOL, transfers).
 
 # WMS1 Stock Unit / Unit Load Design
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. For current behaviour read the v2 counterparts (`wms2-state-machine-catalog.md`, `wms2-transaction-osiv-boundary-map.md`).
 
 Module-level design for the `Stockunit` / `Unitload` inventory layer in `v1/wms-api`.
 Audience: engineers about to touch any code path that reads or writes stock quantities, reservations, or unit-load placement.

@@ -35,10 +35,16 @@ for withdrawn and exposed verbs alike. Any "expect 405, got 400 ⇒ not deployed
 crediting a withdrawal:
 - the repository may extend `NoDeletePagingAndSortingRepository` (`UserRoleRepository` does), which
   withdraws item DELETE with no `RestConfiguration` involvement at all;
-- a **composite-id** entity (`UserGroupUser`/`UserGroupUserId`) doesn't map a normal item route, so it
-  405s regardless. Pick a probe type whose repository is a plain `CrudRepository` — `User` and
-  `UserGroup` are, which is what finally dated the deployed build.
+- a **composite-id** entity (`UserGroupUser`/`UserGroupUserId`) has no String→id converter, so its item
+  route never reaches a lookup. ⚠ Corrected 2026-11-20 (SBDEV-4199): it does NOT "405 regardless". Its
+  DELETE is 405 only because `RestConfiguration` disables write verbs (SBDEV-3077); with that removed
+  (mutant M1) DELETE throws `ConverterNotFoundException`, and its item GET threw that for every id (a 500)
+  until SBDEV-4199 (a `BackendIdConverter` + `findById` un-exported; ids are now resolvable, so the `RestConfiguration` write lock is the real lock for that type, pinned on a real row). Either way a 405 there says nothing about your fix. Pick a probe
+  type whose repository is a plain `CrudRepository` — `User` and `UserGroup` are, which is what finally
+  dated the deployed build.
 
 **Also:** `flyway_schema_history` dates the last boot only when a migration was *pending*. A redeploy
 carrying no new migration leaves no row, so the newest `installed_on` is a **lower bound** on the
 build date, never the build date. I wrongly concluded "build predates Aug 21" from it.
+
+**Also (SBDEV-4195, 2026-11-20): a NON-NUMERIC item id now answers 400 before the exposure check.** `PATCH /v3/customerorder/abc` is 400 "The resource id must be a valid Long." even though customerorder's write verbs are withdrawn — the id converts in the argument resolver before the 405. Probe withdrawn verbs with a **numeric** id.

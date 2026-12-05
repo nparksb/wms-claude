@@ -25,10 +25,12 @@ See also: [vault index](../../../INDEX.md) · [plan template](../../../9-System/
 <!-- BEGIN GENERATED: plan-inventory -->
 <!-- Generated from frontmatter by sbdocs/9-System/scripts/plan-inventory.py. Do not edit by hand; re-run it after adding, archiving or re-statusing a plan. -->
 
-**53 plan file(s) on disk**, newest `updated` first. 3 without frontmatter (flagged ⚠).
+**55 plan file(s) on disk**, newest `updated` first. 3 without frontmatter (flagged ⚠).
 
 | Plan | Ticket | Type | Status | Priority | Updated |
 |---|---|---|---|---|---|
+| [SBDEV-3172-spring-boot-4-migration.md](SBDEV-3172-spring-boot-4-migration.md) | SBDEV-3172 | refactor / platform… | approved 2026-11-26 — next: wms-tdd-gate (P-1 spike + Phase 0) |  | 2026-11-26 |
+| [SBDEV-3757-per-chunk-oms-result-callback.md](SBDEV-3757-per-chunk-oms-result-callback.md) | SBDEV-3757 | feature | in-progress   # P1 on dev — wms2-api#685 84201b75; P2 on dev — oms-laravel-api#1032 119fb… | high | 2026-11-25 |
 | [SBDEV-4107-concurrent-assignment-races-lock-the-wrong-row.md](SBDEV-4107-concurrent-assignment-races-lock-the-wrong-row.md) | SBDEV-4107 | bugfix | on dev — #665 fd712d7a | normal | 2026-11-11 |
 | [SBDEV-4007-club-run-async-resumable-job.md](SBDEV-4007-club-run-async-resumable-job.md) | SBDEV-4007 | feature | on dev — wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845 (2026-11-06); P3 dropped; dev… | normal | 2026-11-07 |
 | [SBDEV-4002-adjustment-alert-audience.md](SBDEV-4002-adjustment-alert-audience.md) | SBDEV-4002 | feature | on dev — #615 08113d9f |  | 2026-11-07 |

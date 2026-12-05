@@ -17,7 +17,7 @@ tags: [api, rest, oms-integration, wms2]
 
 ### 1.1 Authentication
 
-**`/rest/**` is `permitAll()`: no JWT is required, and none of its endpoints carries `@RequiresFunction` or `@PreAuthorize`.** `SecurityConfiguration` rule B lists `"/rest/**"` with the public paths, ahead of rule E (`anyRequest().authenticated()`), so this surface is internal WMS↔OMS traffic that relies on network placement, not on a token. A tenant database is still selected from the headers in §1.2. The only `/rest` code path that looks at authentication is `IdempotencyFilter`, which answers `401` to an unauthenticated write only when `app.idempotency.require-auth` is `true`. The code default is `true` (`SecurityConfiguration:64-65`), but **`application.properties:322` ships `false`** ("trusted-network mode", because OMS does not send a JWT), so in the shipped config an unauthenticated `/rest` write is processed, not rejected (corrected after independent review 2026-11-11; agrees with `wms2-end-to-end-request-journey.md` and `wms2-rest-idempotency-design.md`). Treat the two as separate facts: `/rest/**` authorization is open, and a JWT on a write is demanded by the idempotency filter alone. By contrast every `/v3/**` endpoint needs the `wms_user` authority plus its own function gate (`@RequiresFunction`) — see §10. (`SecurityConfiguration.java:146-190` at `df30fa62`.)
+**`/rest/**` is `permitAll()`: no JWT is required, and none of its endpoints carries `@RequiresFunction` or `@PreAuthorize`.** `SecurityConfiguration` rule B lists `"/rest/**"` with the public paths, ahead of rule E (`anyRequest().authenticated()`), so this surface is internal WMS↔OMS traffic that relies on network placement, not on a token. A tenant database is still selected from the headers in §1.2. The only `/rest` code path that looks at authentication is `IdempotencyFilter`, which answers `401` to an unauthenticated write only when `app.idempotency.require-auth` is `true`. The code default is `true` (`SecurityConfiguration:64-65`), but **`application.properties:323` ships `false`** ("trusted-network mode", because OMS does not send a JWT), so in the shipped config an unauthenticated `/rest` write is processed, not rejected (corrected after independent review 2026-11-11; agrees with `wms2-end-to-end-request-journey.md` and `wms2-rest-idempotency-design.md`). Treat the two as separate facts: `/rest/**` authorization is open, and a JWT on a write is demanded by the idempotency filter alone. By contrast every `/v3/**` endpoint needs the `wms_user` authority plus its own function gate (`@RequiresFunction`) — see §10. (`SecurityConfiguration.java:146-190` at `df30fa62`.)
 
 ### 1.2 Multi-Tenancy Headers
 
@@ -47,7 +47,7 @@ An explicit `Idempotency-Key: <value>` header (max 64 chars, `[A-Za-z0-9_-]`) ov
 | Same key, different body hash | `409 Conflict` |
 | Body > 5 MB (`app.idempotency.max-body-bytes`, default 5242880) | Idempotency bypassed (DoS guard) |
 | 2xx that reports a business failure (`/rest/order/cancelPositions` partial batch with top-level `"status":"failure"`; SBDEV-3729) | Not cached, so a retry runs the handler again. Non-2xx is never cached |
-| `app.idempotency.enforce=false` | Filter inactive (dev only; `application.properties:271` sets `true`) |
+| `app.idempotency.enforce=false` | Filter inactive (dev only; `application.properties:272` sets `true`) |
 
 ### 1.5 Standard Error Response
 
@@ -334,10 +334,9 @@ HTTP 204 No Content
 
 ---
 
-### 2.4 `POST /rest/advice/reopen` ⚠️ NOT IMPLEMENTED — removed by SBDEV-4115 (route becomes 404) ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-11)
+### 2.4 `POST /rest/advice/reopen` — REMOVED (404) ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-12)
 
-This endpoint exists in the code (`@RequestMapping(value = "/reopen", method = POST)`, `AdviceRestController:991`) but throws `RuntimeException("method not supported")`, which the `/rest` advice chain answers as a `500` ProblemDetail. It writes no service-log row.  
-**Do not call this endpoint.**
+The route is **unmapped on develop**: SBDEV-4115 deleted the handler (tombstone comment at `AdviceRestController.java:989-990`, verified at `cee36b3c`), so a call now gets a `404`. Before SBDEV-4115 it threw `RuntimeException("method not supported")` on every call (a `500` ProblemDetail, no service-log row) and nothing called it. v2 has no Advice reopen path.
 
 ---
 
@@ -845,7 +844,7 @@ Required fields per `SkuDto`: `facility_code`, `sku`, `client_id`.
   - If `facility_item_id` is sent, the row is found by id, client-scoped. If its code differs from `sku`, the result is **400/108 `… (delete)`** and nothing is deleted (`SKU_DELETE_PRECONDITION`).
   - Otherwise the row is looked up by code, uncached.
   - Control characters in `sku` → 400/103.
-- ⚠️ **Stock check is not yet implemented** (`// TODO check that no item exists`, `SkuRestController:458`). Deleting a SKU with live inventory may cause data integrity issues.
+- ⚠️ **Stock check is not yet implemented** (`// TODO check that no item exists`, `SkuRestController:507`). Deleting a SKU with live inventory may cause data integrity issues.
 
 #### Success Response
 
@@ -1110,7 +1109,7 @@ Same conditions as `/getTransactionReport` (including the unknown-`sku` row, whi
 
 ## 7. UtilRestController — Not an Active HTTP Controller
 
-`UtilRestController` (`controller/rest/UtilRestController.java:23`) is annotated `@Service` only — it is **not** a `@RestController` or `@Controller`, and it has no class-level `@RequestMapping`. Its nine method-level `@RequestMapping` declarations (`/initDB`, `/recalculateLocationConstraints`, `/populateCaseTypes`, `/initAdmin` and `/calculateInventoryByMessages` as POST; `/simulateServerFaultException` and `/simulateClientFaultBusinessException` as POST; `/cancelAllNotStartedReplenishmentOrders` and `/resetOrdersInReleasedStatus` as GET) are therefore **not** registered by Spring MVC: none is reachable over HTTP. `WmsConstants:436` records the same fact. It is invoked programmatically for first-time setup / maintenance, if at all ⚠ unverified 2026-11-11: no `.java` reference other than comments was found, so the callers (if any) are not identified.
+`UtilRestController` (`controller/rest/UtilRestController.java:21`) is annotated `@Service` only — it is **not** a `@RestController` or `@Controller`, and it has no class-level `@RequestMapping`. Its nine method-level `@RequestMapping` declarations (`/initDB`, `/recalculateLocationConstraints`, `/populateCaseTypes`, `/initAdmin` and `/calculateInventoryByMessages` as POST; `/simulateServerFaultException` and `/simulateClientFaultBusinessException` as POST; `/cancelAllNotStartedReplenishmentOrders` and `/resetOrdersInReleasedStatus` as GET; `/cancelAllNotStartedReplenishmentOrders` is deleted by SBDEV-4227 ✓ merged(SBDEV-4227: #703 650b8679, 2026-11-28), which leaves eight) are therefore **not** registered by Spring MVC: none is reachable over HTTP. `WmsConstants:437` records the same fact. It is invoked programmatically for first-time setup / maintenance, if at all ⚠ unverified 2026-11-11: no `.java` reference other than comments was found, so the callers (if any) are not identified.
 
 ---
 
@@ -1122,7 +1121,7 @@ Non-GET `/rest/**` endpoints are idempotent through `IdempotencyFilter` (SBDEV-2
 
 ### 8.2 OMS Notification Flow
 
-After certain state transitions (order picked, advice closed, transfer finished), WMS notifies OMS asynchronously via the **transactional outbox** (`outbox_message` table). `OutboxDispatcherJob` runs on `app.cron.outbox-dispatcher` (`application.properties:219`: every 3 seconds; the in-code default is 15 s) plus a separate club lane (`app.cron.outbox-dispatcher-club`, also 3 s), batch size 25 (`app.outbox.dispatcher.batch-size`), and POSTs to OMS. Failed notifications are retried with exponential back-off (`min(60 s x 2^attempts, 1 h)`) up to `app.outbox.dispatcher.max-attempts=5`, except `ORDER_BATCH_SHIPPED` rows, which get `bol-shipped-max-attempts=29` (SBDEV-3672). 400/404/422 from OMS are terminal immediately.
+After certain state transitions (order picked, advice closed, transfer finished), WMS notifies OMS asynchronously via the **transactional outbox** (`outbox_message` table). `OutboxDispatcherJob` runs on `app.cron.outbox-dispatcher` (`application.properties:220`: every 3 seconds; the in-code default is 15 s) plus a separate club lane (`app.cron.outbox-dispatcher-club`, also 3 s), batch size 25 (`app.outbox.dispatcher.batch-size`), and POSTs to OMS. Failed notifications are retried with exponential back-off (`min(60 s x 2^attempts, 1 h)`) up to `app.outbox.dispatcher.max-attempts=5`, except `ORDER_BATCH_SHIPPED` rows, which get `bol-shipped-max-attempts=29` (SBDEV-3672). 400/404/422 from OMS are terminal immediately.
 
 > **SBDEV-2381 (2026-06-01) — `event_version` on picking-status payloads:** Outbound WMS→OMS picking-status payloads (the `OrderBatchDto` posted to `readytopick` / `picking` / `finishedPicking`) now carry an additive top-level **`event_version`** field equal to the dispatching `outbox_message` row id (a BIGSERIAL, monotonic per parcel). It is injected into the POST body at dispatch time; OMS may use it to **reject stale / out-of-order events**. Existing fields are unchanged. The dispatcher also now claims and sends events in strict per-parcel order (ordering gate + in-Java sort + sequential POST loop) — see `architecture/wms2-oms-integration-map.md` §2.1 for the full mechanism.
 
@@ -1132,7 +1131,7 @@ All date fields in reports use `yyyy-MM-dd HH:mm:ss`. Advice `day_of_delivery` /
 
 ### 8.4 Priority Mapping
 
-Source: `WmsConstants.Priority.fromOmsLevel` / `toOmsLevel` (`WmsConstants.java:841-927`). An earlier revision of this table named constants that do not exist (`PRIORITY_URGENT`, `PRIORITY_MEDIUM`, `PRIORITY_VERY_LOW`) and had the direction inverted.
+Source: `WmsConstants.Priority.fromOmsLevel` / `toOmsLevel` (`WmsConstants.java:846-932`). An earlier revision of this table named constants that do not exist (`PRIORITY_URGENT`, `PRIORITY_MEDIUM`, `PRIORITY_VERY_LOW`) and had the direction inverted.
 
 | `priority` value | WMS constant | WMS code |
 |---|---|---|
@@ -1156,8 +1155,8 @@ Source: `WmsConstants.Priority.fromOmsLevel` / `toOmsLevel` (`WmsConstants.java:
 | Item | Detail |
 |---|---|
 | `/advice/create` duplicate-advice code name | The duplicate-`reference_id` rejection uses the misspelled constant `ENTITY_ALREADY_EXITS` (kept for wire compatibility). The client-not-found rejection was corrected to `ENTITY_DOES_NOT_EXISTS` |
-| `/sku/delete` — no live-stock check | Deleting a SKU with live inventory is allowed at the API level (`// TODO check that no item exists`, `SkuRestController:458`); downstream integrity depends on application-level guards |
-| `/advice/reopen` — not implemented | Throws `RuntimeException` (500); do not call. Removed by SBDEV-4115 (404) ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-11) |
+| `/sku/delete` — no live-stock check | Deleting a SKU with live inventory is allowed at the API level (`// TODO check that no item exists`, `SkuRestController:507`); downstream integrity depends on application-level guards |
+| `/advice/reopen` — removed | Unmapped since SBDEV-4115 → `404` (was a `500` `RuntimeException`) ✓ merged(SBDEV-4115: #664 938c9fe2, 2026-11-12) |
 | `StockCountDto` JSON field names | `clientNumber` / `itemDataNumber` are camelCase (not snake_case) — inconsistent with the rest of the API |
 | `StockCountRestController.triggerStockCount` | Runs the export job synchronously in the request thread; no timeout. 200 does not mean the export ran (§5.2) |
 | `/rest/**` is `permitAll` | No JWT, no function gate on any `/rest` endpoint (§1.1); the SBDEV-2778 comments call `/rest/advice/create` "unauthenticated" and bound its batch size for that reason |
@@ -1166,7 +1165,7 @@ Source: `WmsConstants.Priority.fromOmsLevel` / `toOmsLevel` (`WmsConstants.java:
 
 ## 9. ClubLineController — `/v3/clubLine` async run endpoints ✓ merged(SBDEV-4007: wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845, 2026-11-06)
 
-⚠ **Scope note.** This document otherwise covers only `net.aim_ai.wms.controller.rest` (`/rest/**`). `ClubLineController` is a **web-UI** controller in `net.aim_ai.wms.controller`, not an OMS integration surface; it has no other section here, so only the SBDEV-4007 additions are listed. The full club-line endpoint table is [wms2-club-run-workflow](../workflows/wms2-club-run-workflow.md) §5; semantics are §8A. Re-read 2026-11-11 on `origin/develop` @ `df30fa62` (`ClubLineController.java:186-300`): the four endpoints below are on `develop`. The controller has 16 mapped methods in total (`@RequestMapping("/v3/clubLine")`, extends `AdminController`), all `@RequiresFunction(WEB_UI_VIEW_CLUB_LINE)`.
+⚠ **Scope note.** This document otherwise covers only `net.aim_ai.wms.controller.rest` (`/rest/**`). `ClubLineController` is a **web-UI** controller in `net.aim_ai.wms.controller`, not an OMS integration surface; it has no other section here, so only the SBDEV-4007 additions are listed. The full club-line endpoint table is [wms2-club-run-workflow](../workflows/wms2-club-run-workflow.md) §5; semantics are §8A. Re-read 2026-11-11 on `origin/develop` @ `df30fa62` (`ClubLineController.java:207-321`): the four endpoints below are on `develop`. The controller has 16 mapped methods in total (`@RequestMapping("/v3/clubLine")`, extends `AdminController`), all `@RequiresFunction(WEB_UI_VIEW_CLUB_LINE)`.
 
 All four carry `@RequiresFunction(WmsConstants.FunctionEnum.WEB_UI_VIEW_CLUB_LINE)`. Errors keep the screen's shape: HTTP **200** with `{"errors":[{...,"message":"..."}]}`.
 
@@ -1285,8 +1284,66 @@ All three are `permitAll`, carry no function gate, and need `X-Tenant-ID` + `fac
 
 ---
 
+## 11. BolRestController — `/rest/bol` ✓ merged(SBDEV-3757: wms2-api#685 84201b75, 2026-11-20)
+
+> *Read from wms2-api branch `feature/SBDEV-3757-oms-chunk-result` @ `a7cebe61`, merged to develop as `84201b75` (wms2-api#685, 2026-11-20). `/rest/**` is `permitAll`, internal WMS-OMS, JWT deferred; the controller has no function gate and no transaction. Needs `X-Tenant-ID` + `facility_code` (§1.1-1.2).*
+
+### 11.1 `POST /rest/bol/finishedShippingResult`
+
+**Purpose:** the OMS's per-chunk verdict for a BOL-shipped notification (`NotifyWmsBolResultJob`). Stored in `billoflading_oms_chunk_result` by `BolOmsChunkResultService.recordCallback` (rules: [wms2-bol-truck-loading-workflow](../workflows/wms2-bol-truck-loading-workflow.md) §6.5.6). `consumes`/`produces` `application/json`.
+
+#### Request body (`BolShippingResultDto`, every key mapped, no `@JsonIgnoreProperties`)
+
+| Field | Type | Description |
+|---|---|---|
+| `facility_code` | String | Checked by `validateWarehouse`; a mismatch is 400 |
+| `shared_unique_bol_id` | String | Resolves the BOL (`findBySharedUniqueBolId`); blank is 400 (`shared_unique_bol_id`), no match is 404 |
+| `bol_id` | String | OMS-side BOL id |
+| `chunk_index` / `chunk_count` | Integer | `chunk_count` must be in `[1, 99999]` (`MAX_CHUNK_COUNT` = aggregate id span - 1); `chunk_index` must be in `[0, count)`; both else 400 (`chunk_count` / `chunk_index`). Null values are resolved from `idempotency_key` (`-C<i>of<N>`) |
+| `idempotency_key` | String | Chunk's outbox key, truncated to 64. Parsed only when `chunk_index` or `chunk_count` is absent: then a key ending `-C<digits>of<digits>` with either number longer than 6 digits is 400 `idempotency_key` (`CHUNK_KEY = -C(\d{1,6})of(\d{1,6})$`), and a key with no chunk suffix means chunk 0 of 1 |
+| `receipt_id` | String | **Required** (blank is 400 `receipt_id`); truncated to 36 |
+| `receipt_seq` | Long | Receipt sequence; breaks ties between receipts. Outside `[1, 10^12)` is 400 |
+| `result_version` | Integer | Per-receipt version; null is stored as 0; outside `[0, 10000]` is 400 |
+| `event_version` | Long | Echo of the notification's `event_version` |
+| `Status` | String | `Success`, `Error` or `Failure`, case-insensitive (`equalsIgnoreCase`); anything else is 400 |
+| `Message` | String | Truncated to 500 |
+| `Result` | String[] | Parcel ids |
+| `errors` | `[{unique_id, reason, message}]` | Parcels the OMS did not ship; stored as this JSON. Stored limits: 5 000 entries (WARN on the cut), `unique_id`/`reason` 128, `message` 500 (truncated, not rejected) |
+| `totals` | Map String to number | Counts; decimals and values beyond int range bind and read back. Stored limits: 32 keys of at most 64 characters |
+| `started_at` / `completed_at` | ISO-8601 instant | `completed_at` is stored as `oms_completed_at`, truncated to milliseconds. More than 5 minutes ahead of the WMS clock is **not** rejected: it is clamped to now with a WARN (a 400 is terminal for the OMS, and a skewed OMS clock must not lose every verdict). A non-ISO value fails JSON binding |
+
+#### Responses
+
+| Status | Body | When |
+|---|---|---|
+| 204 | none (`ResponseEntity.noContent()`) | verdict stored (`WRITTEN`), or a duplicate/stale no-op (`UNCHANGED`); the OMS reads any 2xx as delivered |
+| 404 | `{"status":"unknown_bol"}` | no BOL carries `shared_unique_bol_id`; nothing stored; terminal for the OMS |
+| 400 | error map (`e.getErrorMap()`) | wrong facility, null or invalid input (`WebserviceBusinessExceptionClientSide`); nothing stored |
+| 5xx | via the `/rest` advice chain | an escaped `RuntimeException` is rethrown so the OMS retries |
+
+Every call writes a service-log row, process `ORDER_BATCH_SHIPPED_RESULT`, destination `N/A`: `RECEIVED`/204, `FAILED`/404, `FAILED`/400; an escaped exception is recorded by the shared `AbstractRestController.logEscapedFailure` before it is rethrown (skipped when there is no database connection). A failure writing that row is logged and never changes the answer.
+
+### 11.2 Status API: `omsResult` block on `GET /v3/billOfLading/omsNotificationStatus/{id}`
+
+`BolOmsNotificationStatusDto` gains a 12th component `omsResult`. It is `null` when the BOL has no result rows, and is then absent from the JSON (`NON_NULL`). Field names are camelCase on the wire.
+
+| Path | Type | Notes |
+|---|---|---|
+| `omsResult.state` | enum | `FAILURE`, `ERRORS`, `OVERDUE`, `AWAITING`, `UNREPORTED`, `CONFIRMED` (worst first); the worst chunk's |
+| `omsResult.chunkCount` | int | |
+| `omsResult.confirmed` / `errors` / `failure` / `awaiting` / `overdue` / `unreported` | int | Number of chunk indexes `0..N-1` in each state; a missing index counts `unreported` |
+| `omsResult.chunks[]` | array | Stored rows by index: `chunkIndex`, `chunkCount`, `state`, `source` (`ACK`/`SYNC`/`CALLBACK`), `resultVersion`, `message`, `errors`, `totals`, `omsCompletedAt`, `receivedAt`, `updatedAt` |
+| `omsResult.chunks[].errors[]` | array | `uniqueId`, `reason`, `message`; `reason` and `message` are null for a sync `Error` answer |
+
+An `AWAITING` row is shown as `OVERDUE` (older than `WMS_OMS_RESULT_OVERDUE_MINUTES`) or `AWAITING` only when that sysprop is above 0; at 0 (the seed) it is `UNREPORTED`. An `AWAITING` row older than max(48 h, 2 x `WMS_OMS_RESULT_OVERDUE_MINUTES`) is `UNREPORTED` at any setting; the sysprop is capped at 30 days (WARN). A stored `chunkCount < 1` is `UNREPORTED`; counts are clamped to `[0, 99999]`. Rows outside `0..N-1` are ignored with a WARN; unreadable `errors` JSON gives null with a WARN.
+
+---
+
 ## Verification log
 
 | Date | Scope | Result |
 |---|---|---|
+| 2026-11-28 | targeted, vs `origin/develop` @ `6f7d5f7d` (`df30fa62..6f7d5f7d`: 285 commits, 40 first-parent; code read via `git show`/`git grep` only) — §11 (BolRestController, SBDEV-3757) only, plus anchor re-sync | §11.1/§11.2 confirmed field by field against `BolShippingResultDto`, `BolOmsChunkResultService.recordCallback`, `BolRestController`, `BolOmsNotificationStatusDto` (12 components, `NON_NULL` via `spring.jackson.default-property-inclusion`), `BolOmsNotificationService.omsResult`. Fixed: blank `shared_unique_bol_id` is a 400; the oversized `idempotency_key` 400 applies only when `chunk_index`/`chunk_count` is absent; the 5xx path also writes a service-log row (`logEscapedFailure`). Anchors re-synced doc-wide; file:line anchors into files changed since `df30fa62` were re-mapped by a line-alignment of each file between the two SHAs, and every remapped anchor was content-checked (the cited line's text is identical at both SHAs; 212 checks, 0 mismatches). An anchor that was already off at `df30fa62` keeps its offset. ⚠ Not fixed (outside this pass's scope): §2.4 and the §10 row `POST /rest/advice/reopen` was **deleted** by SBDEV-4115 (wms2-api#664 `938c9fe2`, 2026-11-12), so that section describes a route that is now unmapped (404). last_verified NOT bumped (not a full-doc pass) |
 | 2026-11-11 | Full re-verification against `origin/develop` @ `df30fa62` (every section; code read only from that tree) | Corrected: §1.1 (`/rest/**` is `permitAll`, not JWT), §1.2 (header is `X-Tenant-ID`; missing header does not reject), §1.4 (idempotency exclusions; `/rest/report` is enrolled), §1.5 (error shapes beyond 400), §1.7 (15 not 14 escaping handlers), §2.1 (RETURN auto-receive, 200 warning envelope, `amount_of_bottles_damaged`, client-not-found code, TRANSFER type), §2.4, §3 (priority text, missing FIELD_NOT_SET rows, `finishedTransfer` facility_code, new §3.6 `updateShipper`), §4.3 (FAILED row on runtime exception), §5.1 (`itemDataNumber` required, 404 writes a row), §5.2 (anchor), §6 (`sku` honoured, warehouse-local dates), §7 (nine mappings, not reachable), §8.2 (3 s cron, attempts), §8.4 (priority table was wrong), §8.6, §9 (on `develop`). Added §10 census and undocumented-endpoint list. Earlier partial pass (2026-09-06, §5.2 only) superseded. Next due 2027-01-10 |
+| 2026-11-28 | §2.4 and its §10 row only, vs `origin/develop` @ `cee36b3c`: `/rest/advice/reopen` handler is gone (`AdviceRestController.java:989-990` tombstone); rewritten from "exists, throws 500" to "removed, 404". | 1 endpoint marked removed |
+| 2026-11-28 | §7 only: `/cancelAllNotStartedReplenishmentOrders` marked deleted by SBDEV-4227 ✓ merged(SBDEV-4227: #703 650b8679, 2026-11-28) (8 unrouted mappings remain). last_verified NOT bumped. | 1 unrouted mapping annotated |

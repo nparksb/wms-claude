@@ -65,7 +65,7 @@ tags:
 
 | # | File:line | What it validates | Patterns in scope at that line | In scope? |
 |---|---|---|---|---|
-| 1 | `mobile/MobilePalletizingService.java:189` | `scanPallet` — pallet label null/empty | **none yet** (sysprops read later at `:222-223`) | **yes** (C1) |
+| 1 | `mobile/MobilePalletizingService.java:189` | `scanPallet` — pallet label null/empty (⚠ C1 removed by SBDEV-2964 ✓ merged(SBDEV-2964: #684 4d29e576 + mobile #111 6e343cd0, 2026-11-19): a blank label now generates one, so this site no longer throws) | **none yet** (sysprops read later at `:222-223`) | **yes** (C1) |
 | 2 | `mobile/MobilePalletizingService.java:227` | `scanPallet` — new pallet, matches neither pattern | `pattern`, `printingPattern` ✅ | **yes** (C2) |
 | 3 | `mobile/MobilePalletizingService.java:282` | `scanPalletBulk` — pallet label null/empty | **none yet** (read at `:304-305`) | **yes** (C3) |
 | 4 | `mobile/MobilePalletizingService.java:309` | `scanPalletBulk` — new pallet, matches neither | `pattern`, `printingPattern` ✅ | **yes** (C4) |
@@ -405,7 +405,7 @@ back a Maven gate row. A new class can. Mirror the existing class's `@ExtendWith
 |---|---|
 | `scanPallet_shouldIncludeExpectedFormat_whenLabelMatchesNoPattern` | C2. The thrown `BusinessException` has `getKey()` = `"noValidString"` and `getLocalizedMessage(Locale.US)` containing both the bad label and the example |
 | `scanPallet_shouldNameBothAcceptPatterns_whenLabelMatchesNeither` | C2/H2. The rendered message contains **both** stubbed regexes |
-| `scanPallet_shouldIncludeExpectedFormat_whenLabelIsEmpty` | C1 — the reachable null/empty path also supplies the format |
+| `scanPallet_shouldIncludeExpectedFormat_whenLabelIsEmpty` | C1 — the reachable null/empty path also supplies the format. ⚠ Replaced by SBDEV-2964's blank-label generation tests ✓ merged(SBDEV-2964: #684 4d29e576 + mobile #111 6e343cd0, 2026-11-19) |
 
 **Extended — `MobileMoveStockServiceTest`.** ⚠ **Corrected at the TDD gate — the fourth "already exists" in
 this plan.** r2 specced a *new* `MobileMoveStockFormatTest`; the class already exists, already has
@@ -455,7 +455,7 @@ degradation case, which asserts the fallback text.
 | # | Scenario | Env | Steps | Expected | P/F |
 |---|---|---|---|---|---|
 | 1 | Palletizing, bad label | Hydra UAT | Mobile → Palletizing, scan a `PACKED` order's parcel, enter `TEST1` | `String is not valid: 'TEST1'. Expected format: AOUT-000001 (accepted: WC_\d{16}\|OUT-\d{6}\|OUT\d{6} or AOUT-\d{6})`. ⚠ **Check the example against the patterns shown** — `AOUT-000001` must match one of them. An earlier revision expected `(pattern: WC_\d{6}…)`, which was both a typo for `\d{16}` and, worse, an example that matched nothing listed (§3.2) | |
-| 2 | Palletizing, empty label | Hydra UAT | same, submit an empty pallet field | Same expected-format text (C1) | |
+| 2 | ~~Palletizing, empty label~~ | Hydra UAT | ⚠ **SUPERSEDED by SBDEV-2964 ✓ merged(SBDEV-2964: #684 4d29e576 + mobile #111 6e343cd0, 2026-11-19). Do NOT replay this on a build that has it: an empty pallet field now CREATES a real pallet with the next generated label.** | ~~Same expected-format text (C1)~~ | |
 | 3 | **Move stock shows its OWN format** | Hydra UAT | Mobile → Move Stock, enter a destination matching nothing | Expected format shows `SU-\d{6}`, **not** the pallet pattern. This is the row that proves the shared key did not get one hard-coded format | |
 | 4 | Truck loading | Hydra UAT | Mobile → Truck Loading, bad pallet label | pallet expected-format text (C5) | |
 | 5 | Happy path unaffected | Hydra UAT | Palletize with `AOUT-000119` | Succeeds; no behaviour change | |

@@ -47,4 +47,4 @@ JPA associations introduce a class of bugs that are hard to diagnose in a wareho
 ## Do NOT revisit unless
 - The team adopts a full read-model / CQRS split where projections are generated separately from the command model, eliminating the need for manual in-service joins.
 - A profiling exercise proves that explicit repository calls (not some other factor) are the performance bottleneck, and the team is prepared to audit all callers for N+1 and cascade safety.
-- Spring Boot and Hibernate are upgraded to a version where Hibernate 6 `@BatchSize` or `@Fetch(FetchMode.SUBSELECT)` is thoroughly validated against the WMS load profile.
+- Spring Boot and Hibernate are upgraded to a version where Hibernate 6 (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): 6/7) `@BatchSize` or `@Fetch(FetchMode.SUBSELECT)` is thoroughly validated against the WMS load profile.

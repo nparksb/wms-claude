@@ -19,6 +19,8 @@ Counting rule: one file = one class/interface/enum/record; every file is counted
 
 ## Package Breakdown
 
+> **Count drift (noted 2026-11-28, verify-docs):** the file and entity counts below are as of this doc's last verification. On wms2-api `origin/develop` @ `6f7d5f7d`, `model/` holds **70** tenant entities (+`BillofladingOmsChunkResult`, SBDEV-3757) and 79 `.java` files; see [wms2-entity-enumeration-report](./wms2-entity-enumeration-report.md) for the current enumeration. The other package counts here were not re-derived.
+
 | Package | Count | Percentage | Description |
 |---------|--------|------------|-------------|
 | **Services** | 153 | 23.5% | Business logic and service layer (`service/` 131 + `service/mobile/` 13 + `service/job/` 9) |
@@ -28,7 +30,7 @@ Counting rule: one file = one class/interface/enum/record; every file is counted
 | **Controllers** | 66 | 10.1% | `controller/` 44 + `controller/mobile/` 12 + `controller/rest/` 9 + `controller/actuator/` 1 |
 | **Configuration/Utilities** | 49 | 7.5% | `config/` 10 + `util/` 19 + `util/json/` 7 + 13 root-package files (`StartApplication`, `SecurityConfiguration`, `WebConfig`, ...) |
 | **Landlord/Multi-tenant** | 40 | 6.1% | `landlord/` — config 18, service 7, json 5, jpa 4, model 4, controller 2 |
-| **Exceptions** | 27 | 4.1% | `exceptions/` |
+| **Exceptions** | 30 (incl. SBDEV-4195, on dev 2026-11-20) | 4.1% | `exceptions/` |
 | **Scheduled jobs** | 16 | 2.5% | `schedulejob/` |
 | **Security** | 15 | 2.3% | `security/` (function guard / SDR rule guard) |
 | **Total** | **652** | 100% | |
@@ -179,7 +181,7 @@ Counting rule: one file = one class/interface/enum/record; every file is counted
 ### Areas for Review
 - **Model complexity**: 69 tenant entities (+4 landlord) may indicate domain complexity
 - **DTO proliferation**: 78 DTOs suggest API complexity
-- **Exception handling**: 18 exception classes (27 files in `exceptions/`) show robust error management
+- **Exception handling**: 18 exception classes (30 files in `exceptions/` on develop 2026-11-20 after SBDEV-4195, by `git ls-tree`) show robust error management
 
 ---
 

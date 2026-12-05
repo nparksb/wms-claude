@@ -66,7 +66,7 @@ To list the highest existing tenant versions on your checkout:
 ls src/main/resources/db/migration/ | grep -E '^V' | sort -V | tail -5   # run from the wms2-api repo root
 ```
 
-**Out-of-order is ON in v2.** `app.flyway.out-of-order=true` (`application.properties:285`; default `true` in `StartupFlywayMigrationRunner`). A lower version that merges after a higher one is applied anyway, so version order no longer implies execution order: write migrations that do not depend on each other. Use `app.flyway.out-of-order`, not `spring.flyway.out-of-order` (Boot's Flyway auto-configuration is excluded, `spring.flyway.enabled=false`, so that key is inert). `db/check-tenant-migration-drift.sh` compares applied version *sets*, not `max(version)`.
+**Out-of-order is ON in v2.** `app.flyway.out-of-order=true` (`application.properties:286`; default `true` in `StartupFlywayMigrationRunner`). A lower version that merges after a higher one is applied anyway, so version order no longer implies execution order: write migrations that do not depend on each other. Use `app.flyway.out-of-order`, not `spring.flyway.out-of-order` (Boot's Flyway auto-configuration is excluded, `spring.flyway.enabled=false`, so that key is inert). `db/check-tenant-migration-drift.sh` compares applied version *sets*, not `max(version)`.
 
 ### Rules
 
@@ -236,7 +236,7 @@ v2/wms2-api has a dual DataSource / dual EntityManager setup:
 
 ### Applying a new migration to all tenant DBs
 
-**Flyway runs at app startup, hand-built, not through Spring Boot's auto-configuration.** `StartupFlywayMigrationRunner` registers an `ApplicationRunner` (`@Order(HIGHEST_PRECEDENCE)`) that calls `StartupFlywayMigrator.migrateAll()` before the app reports ready. It is gated by `app.flyway.migrate-on-startup` (env `APP_FLYWAY_MIGRATE_ON_STARTUP`, default `true`, `application.properties:279`). Boot's own Flyway auto-configuration is excluded by class (`StartApplication`) and `spring.flyway.enabled=false`, because it would run the tenant set against the landlord DataSource. `flyway-core` is runtime scope (`pom.xml:341`).
+**Flyway runs at app startup, hand-built, not through Spring Boot's auto-configuration.** `StartupFlywayMigrationRunner` registers an `ApplicationRunner` (`@Order(HIGHEST_PRECEDENCE)`) that calls `StartupFlywayMigrator.migrateAll()` before the app reports ready. It is gated by `app.flyway.migrate-on-startup` (env `APP_FLYWAY_MIGRATE_ON_STARTUP`, default `true`, `application.properties:280`). Boot's own Flyway auto-configuration is excluded by class (`StartApplication`) and `spring.flyway.enabled=false` (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): `StartApplication` excludes by class name on both lines, and on Boot 4 the `spring-boot-flyway` auto-config module is deliberately absent from the pom, `FlywayAutoConfigAbsentUnitTest`; never add it), because it would run the tenant set against the landlord DataSource. `flyway-core` and `flyway-database-postgresql` are ordinary (default-scope) dependencies because the app migrates at runtime; the pom comment calls this "Runtime scope (was test)" but declares no `<scope>` (`pom.xml:363-375` at `d218ea61`).
 
 1. Deploy the new JAR with the migration file present.
 2. On boot `migrateAll()` migrates the **landlord first** (`classpath:db/landlord-migration`, `baselineOnMigrate(true)`, `baselineVersion("0")`), then reads `tenant_db_configuration` (`findByActiveTrue()`), de-duplicates by `db_url|db_user_name` and migrates each distinct **active** tenant database from `classpath:db/migration` (`tenantConfiguration(...)`: `outOfOrder` from the property, **`baselineOnMigrate(false)`**; `validateOnMigrate` stays at Flyway's default).
@@ -245,7 +245,7 @@ v2/wms2-api has a dual DataSource / dual EntityManager setup:
 
 **Ownership trap.** The migration runs as the tenant's own app role (`db_user_name`). If any `public` object is owned by another role, `CREATE OR REPLACE`/`ALTER` fails with SQLSTATE 42501 and the whole tenant freezes at that version. Repair with `db/reassign-tenant-ownership.sh` (see `db/migration/README.md`).
 
-**On-demand provisioning uses the same configuration.** `PUT /landlord/tenants/{tenant}/warehouses/{warehouse}` (`TenantProvisioningController`, only when `rest.security.enabled=true`) creates the role and database (`TenantDatabaseCreator`), writes the landlord rows, then runs `StartupFlywayMigrator.tenantConfiguration(...)` migrate. All provisioning operations take advisory lock `TENANT_PROVISIONING` = **100012** (`AdvisoryLockService.java:292`) via `tryLock`, so a concurrent request gets 409.
+**On-demand provisioning uses the same configuration.** `PUT /landlord/tenants/{tenant}/warehouses/{warehouse}` (`TenantProvisioningController`, only when `rest.security.enabled=true`) creates the role and database (`TenantDatabaseCreator`), writes the landlord rows, then runs `StartupFlywayMigrator.tenantConfiguration(...)` migrate. All provisioning operations take advisory lock `TENANT_PROVISIONING` = **100012** (`AdvisoryLockService.java:455`) via `tryLock`, so a concurrent request gets 409.
 
 ### Landlord schema changes
 
@@ -342,3 +342,5 @@ For these operations, take a manual PostgreSQL dump of the affected table(s) imm
 | Date | Scope | Result |
 |------|-------|--------|
 | 2026-11-11 | v2 sections re-verified against `wms2-api` `origin/develop` @ df30fa62: migration locations, version lists (tenant `V2.2.00`–`V2.2.50`, landlord `V2.1.00`–`V2.1.02`), Flyway config (`StartupFlywayMigrator`, `StartupFlywayMigrationRunner`, `TenantWarehouseProvisioningService`, `application.properties`), test harness, native-query count, CONCURRENTLY warning against `db/migration/README.md`/`V2.2.49`. Corrected: landlord has Flyway migrations; Flyway is not Boot auto-config; harness location; routing key; native query count 171 → 236. v1 sections not re-read. | Code read only; live DB not queried. Next due 2027-01-10. |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (1 shifted, 0 gone); historical log-row cites left as written; `last_verified` NOT bumped + review fixes / exhaustive read: 1 fixed |
+| 2026-11-30 | Flyway dependency cite vs wms2-api `origin/develop` @ `d218ea61` (SBDEV-3172 Boot 4.1.3, #706) | `pom.xml:344-350` -> `:363-375`; "runtime scope" corrected: no `<scope>` element, so default scope (the pom comment says runtime). `application.properties:280/:286` re-read: unchanged. last_verified NOT bumped. |

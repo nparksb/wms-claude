@@ -109,6 +109,10 @@ java.lang.RuntimeException (unchecked)
 | `EntityNotFoundException` | **404** Not Found | RFC 9457 `ProblemDetail` (`title`, `detail`) |
 | `ObjectOptimisticLockingFailureException` | **409** Conflict | RFC 9457 `ProblemDetail` |
 | `PessimisticLockingFailureException` | **409** Conflict | RFC 9457 `ProblemDetail` |
+| `QueryMethodParameterConversionException` (SDR **search** param that won't convert, SBDEV-3420) | **400** Bad Request | `ProblemDetail`, `detail` "Parameter 'x' must be a valid T.", `properties.parameter`, `properties.retryable=false` |
+| `SdrItemIdConversionException` (SDR **item id** that won't convert, e.g. `GET /v3/customerorder/abc`; SBDEV-4195 AC5) ✓ merged(SBDEV-4195: wms2-api#686 732fad13 + wms2-web-ui#212 52fcaa90, 2026-11-20) | **400** Bad Request | `ProblemDetail`, `detail` "The resource id must be a valid <id type simple name>." ("…valid Long." for the Long-id repositories; "…valid UserGroupUserId." for `/v3/userGroupUser/{g}_{u}` via `UserGroupUserBackendIdConverter`, SBDEV-4199 ✓ merged(SBDEV-4199: #688 6e26eb79, 2026-11-20)), `properties.retryable=false`. Raised only by `SdrItemIdConversionExceptionResolver` (a `HandlerExceptionResolver` at order −1, not an advice): it re-dispatches a **top-level**, **String-sourced** `ConversionFailedException` from `RepositoryEntityController` / `RepositoryPropertyReferenceController`. Before it, SDR's `handleMiscFailures` answered 500 `{cause,message}` |
+
+> **`ProblemDetail.type` default (SBDEV-3172 P0-D, added 2026-11-28):** `exceptions/ProblemDetailTypeDefaultAdvice` is an unscoped `ResponseBodyAdvice` that sets `type` to `about:blank` (RFC 9457 §4.2.1) on every `ProblemDetail` written through the message converters, never overwriting an explicit type (e.g. `RequestRefusedException.TYPE`). A no-op on Boot 3.5 (Framework 6 already initialises `about:blank`); needed on Boot 4, where `type` starts `null` and the `NON_NULL` mapper would drop it. It must stay **unscoped**: for a body returned by an `@ExceptionHandler`, Spring matches the advice against the handler's class (`net.aim_ai.wms.exceptions.*`), so a `basePackages = controller` scope would skip every error body. Pinned by `ProblemDetailTypeDefaultAdviceWiringTest`. Bodies written outside the converters (`AuthzDenialWriter`, filters, `sendError`) are out of its reach; `AuthzDenialWriter` writes `about:blank` itself (`AuthzDenialWriter.java:57`).
 
 > **Note:** `TenantException`, `FacadeException`, and `BusinessException` are **not** registered handlers in v2's `RestExceptionHandler` as of last verification. Unhandled checked exceptions propagate as 500. `TenantException` is unchecked and will surface as 500.
 >
@@ -394,10 +398,10 @@ in Java and would render wrong; the constants' javadoc in `WmsConstants` states 
 throw site passes them in that order (`new BusinessException(key, scanned, String.join(", ", matches))`).
 
 ⚠ **These are raised through the `BusinessException(String key, Object... parameter)` overload**
-(`exceptions/BusinessException.java:49`). The 1-arg `BusinessException(String message)` at `:42`
+(`exceptions/BusinessException.java:59`). The 1-arg `BusinessException(String message)` at `:52`
 sets `this.key = "placeholder"` and wraps the message as `parameter[0]`, so a throw site that used it
 would never localise and a test asserting `getKey()` would read `"placeholder"`, not the key. Both
-verified against `origin/develop` at `e5daa8ca`.
+verified against `origin/develop` at `650b8679`.
 
 **Why an ambiguity is refused rather than resolved.** `location.name` and `unitload.labelid` are both
 `UNIQUE`, but Postgres enforces uniqueness **case-sensitively** — so `SH-A015` and `sh-a015` are two
@@ -537,7 +541,7 @@ try {
 
 | Concern | v1/wms-api | v2/wms2-api |
 |---|---|---|
-| **Java / Spring Boot** | Java 8 / Spring Boot 2.3.7 | Java 21 / Spring Boot 3.x |
+| **Java / Spring Boot** | Java 8 / Spring Boot 2.3.7 | Java 21 / Spring Boot 4.x (3.x until SBDEV-3172, #706 `d218ea61`, 2026-11-30) |
 | **Entity not found** | `BusinessException("BusinessException.ObjectNotFound", …)` → 422 | `EntityNotFoundException(name, id)` → 404 + `ProblemDetail` |
 | **Optimistic lock** | Not handled by `RestExceptionHandler` — propagates as 500 | `ObjectOptimisticLockingFailureException` → 409 + `ProblemDetail` |
 | **Pessimistic lock** | Not handled — propagates as 500 | `PessimisticLockingFailureException` → 409 + `ProblemDetail` |
@@ -554,6 +558,9 @@ try {
 
 | Date | What was checked | Result | Checked by |
 |---|---|---|---|
+| 2026-11-30 | §8 stack row vs wms2-api `origin/develop` @ `d218ea61` (SBDEV-3172 #706) | Spring Boot 3.x -> 4.x (resolved 4.1.3 via `mvn dependency:list`). last_verified NOT bumped. | Claude (Boot 4 doc pass) |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (2 shifted, 0 gone); historical log-row cites left as written; `last_verified` NOT bumped + review fixes / exhaustive read: 1 fixed | Claude (cite-sweep lane) |
+| 2026-11-28 | §3 v2 only: added the `ProblemDetailTypeDefaultAdvice` note, read at wms2-api `origin/develop` @ `6f7d5f7d` (class javadoc, `AuthzDenialWriter.java:57`, test `ProblemDetailTypeDefaultAdviceWiringTest` present). Rest of doc not re-verified; last_verified NOT bumped. | +1 note | verify-docs follow-up |
 | 2026-08-29 | §5 gained the **SBDEV-3134 scan-ambiguity key table** (`scanCodeAmbiguous{Location,UnitLoad,Destination}`, wms2-api PR #234 merged 2026-08-29). Scoped to §5; the rest of the doc was not re-read, but §5 is the only section the change touches. | All three keys confirmed present in **both** `messages.properties` and `messages_en_US.properties` on `origin/develop` at `e5daa8ca` (the parent-chain rule §5 exists to enforce), and their args confirmed `%1$s`/`%2$s` — true positional form, not the bare `%1s` that silently renders wrong. The `BusinessException(String key, Object... parameter)` overload confirmed at `:49`, and the 1-arg constructor's `key = "placeholder"` at `:42`. | Code read on `origin/develop` + bundle greps |
 | 2026-08-06 | §5 i18n bundle inventory for both stacks, and the `messages bundle` row of the v1↔v2 delta table | **Both were wrong, in opposite directions, and are corrected.** v1 was documented as 7 locale files (base, `en`, `en_US`, `de`, `fr`, `hu`, `ru`); it has exactly **one**, `messages_en_US.properties`, and the other six have no history in the repo — no deletion commit, never tracked. v2 was documented as `en_US` only; it has had a base `messages.properties` since SBDEV-2729, with keys added by SBDEV-2632 and SBDEV-2731. The "add a new message" recipe pointed at `messages_de`/`messages_fr`, files that exist in neither repo, and omitted the v2 both-bundles rule entirely. **Scoped check — §1–§4 were NOT re-verified, so `last_verified` stays at 2026-07-22.** | Filesystem + `git ls-tree`/`git log --diff-filter=D` on both repos (SBDEV-2731) |
 

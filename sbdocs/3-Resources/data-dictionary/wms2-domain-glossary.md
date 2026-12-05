@@ -42,16 +42,16 @@ For state values (`RAW`, `PICKED`, `CANCELED` etc.) see [wms2-state-machine-cata
 The generic term for "one physical thing that can be moved as a single piece of inventory." Implemented by entity `Unitload` (tenant DB). A unit load has a `UnitloadType` (e.g. pallet, tote, carton) and carries 1..N `Stockunit` rows — the actual amounts of each item it contains. **Has no state field** (see state-machine catalog §4.11); lifecycle is inferred from the state of its parent `PickingorderUnitload` or the pick order it belongs to.
 
 ### tote
-A specific `UnitloadType` — a plastic picking container. Barcode pattern: `T-\d{4}` (sysprop `STRING_PATTERN_PICKING_TOTE`; constant default `WmsConstants.java:1392`, but an absent row reads `null` — no code fallback, sysprop catalog §1a). Functionally: a unit load whose role is to hold items during the picking phase before they move to pallet / box. A "picking tote" has a ZPL label template separate from the generic tote label (`PRINTING_ZPL_PICKING_TOTE_LABEL`).
+A specific `UnitloadType` — a plastic picking container. Barcode pattern: `T-\d{4}` (sysprop `STRING_PATTERN_PICKING_TOTE`; the former code-side default constant was deleted by SBDEV-4126 (`61027f48`), so an absent row reads `null` — no code fallback, sysprop catalog §1a). Functionally: a unit load whose role is to hold items during the picking phase before they move to pallet / box. A "picking tote" has a ZPL label template separate from the generic tote label (`PRINTING_ZPL_PICKING_TOTE_LABEL`).
 
 ### pallet
-Another `UnitloadType`. Inbound pallet barcode: `CART-\d{4}|IN-\d{6}`. Outbound pallet barcode: `OUT-\d{6}`. Outbound pallets have their own sequence (`PALLET_OUTBOUND` default, seeded in `V2.2.00__base_v2_schema.sql`) and label format (`OUT-%1$06d`, `SYSTEM_PROPERTY_PRINTING_PATTERN_OUTBOUND_PALLET_LABEL_DEFAULT_VALUE`, `WmsConstants.java:1345`). **"Cart" in the inbound regex is a pallet-ish inbound container, not a picking cart.**
+Another `UnitloadType`. Inbound pallet barcode: `CART-\d{4}|IN-\d{6}`. Outbound pallet barcode: `OUT-\d{6}`. Outbound pallets have their own sequence (`PALLET_OUTBOUND` default, seeded in `V2.2.00__base_v2_schema.sql`) and label format (`OUT-%1$06d`, formerly the constant `SYSTEM_PROPERTY_PRINTING_PATTERN_OUTBOUND_PALLET_LABEL_DEFAULT_VALUE`, deleted by SBDEV-4126 `61027f48`). **"Cart" in the inbound regex is a pallet-ish inbound container, not a picking cart.**
 
 ### cart (picking cart)
 A physical rolling device that carries multiple totes during a pick wave. Capacity capped by sysprop `PICKING_BOX_PER_CART` (default 6). Used by the `TOTES_ON_CART` picking type. Not an entity — carts are implicit via the groupings created by `PickingOrderMergeService.mergePickingOrders`, driven from `ReplenishOrderJob.mergePickingOrders` (`:557`) and `ReleaseOrderJobService` (`:843`); the merge pass runs only when `MERGE_PICKING_ORDERS` is `true` (absent row = off).
 
 ### case / box
-A `Boxtype`-backed shipping carton. Sysprop `DEFAULT_BOX_TYPE` picks the default (code default is the constant `UL_TYPE_BOX_NAME_14`, whose value is `"COLLTRL"`, `WmsConstants.java:1085,1663`). A "case label" (ZPL template `PRINTING_ZPL_CASE_LABEL`) is printed during packing.
+A `Boxtype`-backed shipping carton. Sysprop `DEFAULT_BOX_TYPE` picks the default (code default is the constant `UL_TYPE_BOX_NAME_14`, whose value is `"COLLTRL"`, `WmsConstants.java:1090,1610`). A "case label" (ZPL template `PRINTING_ZPL_CASE_LABEL`) is printed during packing.
 
 ### parcel
 A small single-box shipment. Barcode pattern `P-\d{4}` (sysprop `STRING_PATTERN_PICKING_PARCEL`). Tracked as a unit load (palletise code refers to `UL(parcel P)`) and surfaced via `ParcelMonitorView` (`parcel_monitor_view`).
@@ -70,7 +70,7 @@ An audit/ledger entry for stock movements (20 declared fields + 4 inherited from
 The physical warehouse building. Identified by `facility_code` (a short code with no length rule in code — e.g. `wh01`, `nywh`, `develop`; lowercased by `TenantFilter`). Combined with `tenant_name` to form the routing key `first4(tenant)-facility_code`. **A single WMS instance serves one tenant at a time per request**, but one tenant can have multiple facilities (each with its own DB).
 
 ### warehouse
-Informal synonym for "facility." The sysprop `WAREHOUSE_NAME` stores the human-readable label ("CA Warehouse #1"), distinct from `facility_code` which is the routing identifier. The sysprop whose key literal is `"System Time Zone"` (Java constant `SYSTEM_PROPERTY_WAREHOUSE_TIME_ZONE_KEY`, `WmsConstants.java:1193`; there is no sysprop *named* `WAREHOUSE_TIME_ZONE_KEY`) holds the facility's local TZ.
+Informal synonym for "facility." The sysprop `WAREHOUSE_NAME` stores the human-readable label ("CA Warehouse #1"), distinct from `facility_code` which is the routing identifier. The sysprop whose key literal is `"System Time Zone"` (Java constant `SYSTEM_PROPERTY_WAREHOUSE_TIME_ZONE_KEY`, `WmsConstants.java:1198`; there is no sysprop *named* `WAREHOUSE_TIME_ZONE_KEY`) holds the facility's local TZ.
 
 ### section
 A logical grouping of locations driven by `sectionpickingtype` (`WmsConstants.SectionPickingType`, exactly two values):
@@ -81,7 +81,7 @@ A logical grouping of locations driven by `sectionpickingtype` (`WmsConstants.Se
 A physical pick slot — one row in `location`. Has a `LocationType`, belongs to a `LocationArea`, sits on a `LocationRack` / `LocationRackRow`. `LocationConstraint` rows pair a storage-location type with a unit-load type (`storagelocationtypeId` + `unitloadtypeId`) — i.e. which unit-load types a location type accepts; they carry no SKU-class or temperature rule. Boolean flags on `Location` mark special roles: `staginglane`, `transferlane`, `automationlane`, `crossdockinglane`, `gate`.
 
 ### fix location assignment (fixlocation)
-A binding: "item X always goes at location Y." Stored in `fix_location_assignment`. Central to replenishment — `ReplenishOrderJob` uses these to know where stock should be refilled to. Entity `FixLocationAssignment` (`lowerbound` / `middlebound` / `upperbound`, absolute quantities). Seed thresholds come from sysprops (code defaults `WmsConstants.java:1380-1384`):
+A binding: "item X always goes at location Y." Stored in `fix_location_assignment`. Central to replenishment — `ReplenishOrderJob` uses these to know where stock should be refilled to. Entity `FixLocationAssignment` (`lowerbound` / `middlebound` / `upperbound`, absolute quantities). Seed thresholds come from sysprops (code defaults `WmsConstants.java:1352-1357`):
 - `FIX_LOCATION_ASSIGNMENT_DEFAULT_VALUE_LOWER_BOUND` (default 36) — Min Amount, an absolute quantity, not a %; an FLA below it is refill-eligible
 - `FIX_LOCATION_ASSIGNMENT_DEFAULT_VALUE_MIDDLE_BOUND` (60) — Hysteresis, absolute quantity
 - `FIX_LOCATION_ASSIGNMENT_DEFAULT_VALUE_UPPER_BOUND` (84) — Max Amount, absolute quantity; the refill target. ✓ merged(SBDEV-3128: #601 4643acf5, 2026-11-02): a location can carry its own default triple that seeds a new FLA before these sysprops
@@ -156,7 +156,7 @@ UI variant for operators gated by `PICK_SCREEN_SIMPLE` sysprop. Hides advanced c
 The master PostgreSQL DB that knows "which tenants exist and how to connect to each." Contains 4 entities (`Tenant`, `TenantAuthConfiguration`, `TenantDbConfiguration`, `TenantDiscovery`; see landlord-vs-tenant map §2). Never holds business data.
 
 ### tenant
-A physical PostgreSQL DB holding one tenant-facility's business data. Implemented as one DB per `(tenant_name, facility_code)` pair. 69 tenant `@Entity` classes in `model/` (+4 landlord in `landlord/model/`) at `df30fa62` (the April count of 62 is stale; includes view entities).  Multi-tenant routing via `hibernate.multiTenancy=DATABASE`.
+A physical PostgreSQL DB holding one tenant-facility's business data. Implemented as one DB per `(tenant_name, facility_code)` pair. 70 tenant `@Entity` classes in `model/` (+4 landlord in `landlord/model/`) at `6f7d5f7d` (69 at `df30fa62`; +`BillofladingOmsChunkResult`, SBDEV-3757; the April count of 62 is stale; includes view entities).  Multi-tenant routing via `hibernate.multiTenancy=DATABASE`.
 
 ### tenant_name
 The tenant identifier, passed in the `X-Tenant-ID` HTTP header. Lowercased before use. Only the first 4 characters contribute to the routing key.
@@ -215,7 +215,7 @@ A warehouse worker using the mobile UI. Logs in via Keycloak; menu access flows 
 Column on `pickingorder` — when an operator claims a picking order, this is set true and `operator_id` is populated. The `ReleaseExpiredPickingOrdersFromUserJob` watches this: for a `RAPID_PICKING`-section order that is locked, not `pickinginprogress`, in a state **below** `PICKED`, and whose `modified` is older than `PICK_TIME_OUT_SYSTEM_TIME_OUT_VALUE` seconds, it clears `operator_id` and the lock so another operator can claim it (`PickingorderRepository.getPickingOrdersToReleaseExpiredPickingOrders`; gated by `PICK_TIME_OUT_SYSTEM_ACTIVATED`). Invariant: `lockedtooperator = true` implies `operator_id IS NOT NULL`.
 
 ### SYSTEM_OMS_NAME / SYSTEM_WMS_NAME (and the dead WMS_INSTANCE_NAME)
-Human-readable labels for the paired OMS and this WMS instance. The **live** pair is `SYSTEM_OMS_NAME` / `SYSTEM_WMS_NAME` (`SyspropService.getOmsInstanceName()` / `getWmsInstanceName()`, `WmsConstants.java:1365-1366`). `WMS_INSTANCE_NAME` still exists as a seed row but has no live reader, and there is **no** `OMS_INSTANCE_NAME` key anywhere in the code. Not functional for routing.
+Human-readable labels for the paired OMS and this WMS instance. The **live** pair is `SYSTEM_OMS_NAME` / `SYSTEM_WMS_NAME` (`SyspropService.getOmsInstanceName()` / `getWmsInstanceName()`, `WmsConstants.java:1342-1343`). `WMS_INSTANCE_NAME` still exists as a seed row but has no live reader, and there is **no** `OMS_INSTANCE_NAME` key anywhere in the code. Not functional for routing.
 
 ---
 
@@ -249,5 +249,6 @@ Human-readable labels for the paired OMS and this WMS instance. The **live** pai
 |---|---|---|---|
 | 2026-04-19 | Every term cross-referenced against its realizing entity / sysprop / regex / state constant; legacy naming (`mywms_`, `los_`, `EMTPY`) confirmed against `v2/wms2-api/src/main/java` | All terms grounded in code | Code read + existing architecture + data-dictionary docs |
 | 2026-11-11 | Term-by-term re-check at wms2-api `origin/develop` @ `df30fa62` (~110 terms: entities, state values, constants, sysprops, jobs, classes, headers). Corrections: removed non-existent `handleRapidPickingForCancelledOrder`, `OMS_INSTANCE_NAME`, `WAREHOUSE_TIME_ZONE_KEY`-as-sysprop, `trucklane`; routing key is not 4 chars; facility code is not 2 chars; staging lane is a `Location.staginglane` flag; `LocationConstraint` pairs location type with unit-load type; Advice `PROCESSING`/`CLOSED`/`CANCELLED`, BOL `CANCELLED`/hub-and-spoke `TRANSFER`, cycle-count `STARTED` have no writers; replenish trigger is absolute quantity; pick-timeout job scope (`state < PICKED`, RAPID_PICKING, activation flag); `MOBILE_UI_VIEW_*` are WMS functions not realm roles; `KEYCLOAK_*` sysprops have no reader; `REQUIRES_NEW` 34 sites; entity counts (Stockrecord 20+4, Customerorder 28+4, 69 tenant `@Entity` — corrected from 70 after independent review). Unverified items marked inline | All other terms confirmed | Code read (grep + offset reads) + 2026-11-11 state-machine, sysprop and workflow docs |
+| 2026-11-28 | Line-cite sweep | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (3 shifted, 2 gone: `WmsConstants.java:1392`, `:1345` default constants deleted by SBDEV-4126 `61027f48`); historical log-row cites left as written; `last_verified` NOT bumped + review fixes / exhaustive read: 1 fixed | Claude (cite-sweep lane) |
 
 **Re-verify every 60 days.** Next due: **2027-01-10** — vocabulary changes slowly, but any new subsystem (e.g. new carrier integration, new automation type) typically introduces 2–4 new terms worth appending.

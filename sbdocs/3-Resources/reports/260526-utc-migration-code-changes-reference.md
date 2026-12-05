@@ -244,6 +244,8 @@ Phase 2 (app config) and Phase 3 (DB migration) go out in the same deployment. F
 +spring.jpa.properties.hibernate.jdbc.time_zone=UTC
 +spring.jpa.properties.hibernate.type.preferred_instant_jdbc_type=TIMESTAMP_WITH_TIMEZONE
  spring.jackson.deserialization.adjust-dates-to-context-time-zone=true  ← keep as-is
+                       (SUPERSEDED 2026-11-28: line removed by SBDEV-3172 P0-F 4159db6b; it was
+                        the default on both Jackson lines, now pinned by JacksonContextTimeZoneDefaultContextTest)
 ```
 
 ---

@@ -15,7 +15,7 @@ Hub for **Environments, DBs, deploys, MCP access**. Moved out of MEMORY.md on 20
 - [HMG = former name of Hydra's nywh warehouse](hmg-is-hydra-nywh-warehouse.md) — resolve to tenant hydra/facility
 - [Merging to wms2 develop = a dev deploy + a Flyway run](wms2-merge-to-develop-is-a-dev-deploy-and-runs-flyway.md) — branch-push-driven; no CI on PRs
 - [v1 vs v2 dev API hostnames](wms-v1-vs-v2-dev-api-hostnames.md) — the tenant-subdomain host
-- [DB MCP tools absent ≠ DB unreachable](wms-mcp-tools-not-surfaced-use-psql-direct.md) — `claude mcp list` disagrees with the session registry both
+- [DB MCP tools absent ≠ DB unreachable](wms-mcp-tools-not-surfaced-use-psql-direct.md) — MCPs dead at session start but tunnels up → psql recipe: /dev/tcp check, no-print URI extractor, PGOPTIONS read-only on PRD
 - [WineCo env map — v2 PRD = Hydra + ShipItEZ + WineCo](wineco-is-a-v2-client-prd-mcp-is-wms1-wineco.md) — WineCo live on v2 PRD 2026-09-26 via `wsl-wineco-prd`; `wms1-wineco` is v1
 - [:develop tag race — BOTH v2 repos](wms2-ui-develop-tag-race-deploys-older-code.md) — back-to-back merges race; wms2-api HAS concurrency: and it does NOT help (SHA-keyed)
 - [Which wms2 build is deployed](wms2-actuator-info-build-time-identifies-the-deploy.md) — check `/api/public/version` FIRST (full SHA on dev, public since July); `build.version` is 0.1.0 forever

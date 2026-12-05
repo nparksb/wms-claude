@@ -140,8 +140,10 @@ These are the five cheapest things in the whole process and they are where the d
    export PATH="$JAVA_HOME/bin:$HOME/.sdkman/candidates/maven/current/bin:$PATH"
    cd <worktree> && mvn -o test-compile -q
    mvn -o org.pitest:pitest-maven:mutationCoverage \
-     -DtargetClasses=net.aim_ai.wms.service.YourService \
-     -DtargetTests='net.aim_ai.wms.unit.service.YourServiceUnitTest'
+     -DtargetClasses=net.siteboss.wms.service.YourService \
+     -DtargetTests='net.siteboss.wms.unit.service.YourServiceUnitTest'
+   # ⚠ The root is net.siteboss.wms since SBDEV-4228; on a branch cut before it, use net.aim_ai.wms.
+   # A wrong root matches no class and PIT reports 0 mutations with BUILD SUCCESS: check the mutation count.
    ```
 
    Read the survivors — the actionable half — with the XML snippet in

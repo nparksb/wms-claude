@@ -32,27 +32,27 @@ All files under `v2/wms2-api/src/main/java/net/aim_ai/wms/` unless noted.
 
 | File | Lines | Role | Covered in |
 |---|---|---|---|
-| `service/ReplenishGeneratorService.java` | 250 | Order creation + stock reservation — the "generator" half | §2, §3, §6 |
-| `service/ReplenishmentOrderMaintenanceService.java` | 688 | Periodic recalculation, source redirect, cancellation, move-time reassign/cancel (SBDEV-2074) — the "maintenance" half | §2, §3, §5, §9, §11 |
-| `service/ReplenishmentOrderSourceSyncService.java` | 125 | Move-time source re-point (SBDEV-2492) / reassign-or-cancel delegation (SBDEV-2074) for stock units in an active replen | §2, §3, §9 |
-| `util/LocationReplenishabilityUtil.java` | 32 | Shared `isReplenishableArea` helper (SBDEV-2074 M1) — single source of truth for the area `useforreplenish` check | §9, §11 |
-| `service/ReplenishorderService.java` | 347 | Public CRUD API: create, update, cancel, priority, redirect | §2, §3 |
-| `service/job/ReplenishOrderJobService.java` | 277 | Transactional wrappers called by the cron job | §2, §8 |
-| `service/mobile/MobileReplenishService.java` | 1004 | Mobile execution: start → check source/dest → finish; multi-unitload path | §2, §7 |
-| `schedulejob/ReplenishOrderJob.java` | 470 | Cron orchestrator — iterates tenants, runs pipeline phases | §8 |
-| `model/Replenishorder.java` | 164 | JPA entity — `replenishorder` table | §4 |
+| `service/ReplenishGeneratorService.java` | 389 | Order creation + stock reservation — the "generator" half | §2, §3, §6 |
+| `service/ReplenishmentOrderMaintenanceService.java` | 1241 | Periodic recalculation, source redirect, cancellation, move-time reassign/cancel (SBDEV-2074) — the "maintenance" half | §2, §3, §5, §9, §11 |
+| `service/ReplenishmentOrderSourceSyncService.java` | 129 | Move-time source re-point (SBDEV-2492) / reassign-or-cancel delegation (SBDEV-2074) for stock units in an active replen | §2, §3, §9 |
+| `util/LocationReplenishabilityUtil.java` | 60 | Shared `isReplenishableArea` helper (SBDEV-2074 M1) — single source of truth for the area `useforreplenish` check | §9, §11 |
+| `service/ReplenishorderService.java` | 645 | Public CRUD API: create, update, cancel, priority, redirect | §2, §3 |
+| `service/job/ReplenishOrderJobService.java` | 353 | Transactional wrappers called by the cron job | §2, §8 |
+| `service/mobile/MobileReplenishService.java` | 1363 | Mobile execution: start → check source/dest → finish; multi-unitload path | §2, §7 |
+| `schedulejob/ReplenishOrderJob.java` | 926 | Cron orchestrator — iterates tenants, runs pipeline phases | §8 |
+| `model/Replenishorder.java` | 207 | JPA entity — `replenishorder` table | §4 |
 | `model/FixLocationAssignment.java` | 108 | JPA entity — `fix_location_assignment` table | §4, §6 |
-| `model/ReplenishmentMonitorView.java` | 209 | Read-only monitor view entity | §4 |
-| `repo/jpa/ReplenishorderRepository.java` | 363 | JPA repository with 20+ native/JPQL queries | §10 |
-| `repo/jpa/ReplenishmentMonitorViewRepository.java` | 114 | Monitor view repository | §10 |
+| `model/ReplenishmentMonitorView.java` | 210 | Read-only monitor view entity | §4 |
+| `repo/jpa/ReplenishorderRepository.java` | 691 | JPA repository with 20+ native/JPQL queries | §10 |
+| `repo/jpa/ReplenishmentMonitorViewRepository.java` | 183 | Monitor view repository | §10 |
 | `repo/projection/ReplenishOrderDetailView.java` | 21 | Projection: detail view columns | §10 |
-| `repo/projection/ReplenishMonitorSummaryView.java` | 31 | Projection: monitor summary columns | §10 |
+| `repo/projection/ReplenishMonitorSummaryView.java` | 33 | Projection: monitor summary columns | §10 |
 | `repo/projection/UnitloadReplenishView.java` | 9 | Projection: unit load replenish fields | §10 |
 | `repo/projection/StockunitReplenishInfoView.java` | 8 | Projection: stock unit info for replenishment | §10 |
-| `controller/ReplenishOrderController.java` | 353 (on branch SBDEV-3606, pending merge; 347 on develop) | Desktop REST endpoints (HAL) | §2 |
-| `controller/mobile/ReplenishController.java` | 248 | Mobile REST endpoints | §2 |
-| `json/mobile/ReplenishMobileOrderDto.java` | 325 | Mobile order DTO | §2 |
-| `json/mobile/MultiReplenishRequestDto.java` | 60 | Multi-unitload request DTO | §7 |
+| `controller/ReplenishOrderController.java` | 343 | Desktop REST endpoints (HAL) | §2 |
+| `controller/mobile/ReplenishController.java` | 275 | Mobile REST endpoints | §2 |
+| `json/mobile/ReplenishMobileOrderDto.java` | 339 | Mobile order DTO | §2 |
+| `json/mobile/MultiReplenishRequestDto.java` | 65 | Multi-unitload request DTO | §7 |
 | `json/mobile/MultiReplenishResponseDto.java` | 65 | Multi-unitload response DTO | §7 |
 | `json/mobile/MultiReplenishUnitLoadDto.java` | 63 | Per-unitload entry in multi-unitload request | §7 |
 
@@ -60,10 +60,10 @@ All files under `v2/wms2-api/src/main/java/net/aim_ai/wms/` unless noted.
 
 | File | Lines | Notes |
 |---|---|---|
-| `unit/service/ReplenishGeneratorServiceUnitTest.java` | 988 | 30+ `@Test` methods; Mockito; covers idempotency, stock fallback, template creation |
-| `unit/service/ReplenishmentOrderMaintenanceServiceUnitTest.java` | 1168 | 30+ `@Test` methods; covers recalc, source redirect, cancel threshold |
-| `unit/service/ReplenishorderServiceUnitTest.java` | 1014 | 30+ `@Test` methods; covers redirect, cancel, priority bulk update |
-| `unit/service/job/ReplenishOrderJobServiceUnitTest.java` | 489 | 15+ `@Test` methods; covers FLA deletion, generate with/without FLA |
+| `unit/service/ReplenishGeneratorServiceUnitTest.java` | 1567 | 30+ `@Test` methods; Mockito; covers idempotency, stock fallback, template creation |
+| `unit/service/ReplenishmentOrderMaintenanceServiceUnitTest.java` | 2668 | 30+ `@Test` methods; covers recalc, source redirect, cancel threshold |
+| `unit/service/ReplenishorderServiceUnitTest.java` | 2478 | 30+ `@Test` methods; covers redirect, cancel, priority bulk update |
+| `unit/service/job/ReplenishOrderJobServiceUnitTest.java` | 658 | 15+ `@Test` methods; covers FLA deletion, generate with/without FLA |
 | `unit/service/mobile/MobileReplenishServiceUnitTest.java` | — | Unit tests for mobile flow |
 | `unit/service/mobile/MobileReplenishServiceH2Test.java` | — | H2 in-memory integration tests |
 | `integration/service/mobile/MobileReplenishServiceIntegrationTest.java` | — | Testcontainers (PostgreSQL) integration tests |
@@ -161,7 +161,7 @@ Before SBDEV-3618, `getAvailableIncludingReservation` (`amount − res + request
 
 | # | Writer | Reached from | Locks |
 |---|---|---|---|
-| 1 | `ReplenishmentOrderMaintenanceService.redirectSource` (`order.setStockunitId(candidate.stockUnitId)`) | cron recalc, `recalculateForItem`, move-time `reassignOrCancelForMovedStockUnit` | order → current SU → target SU, still **role-ordered, not id-ordered** — but **SBDEV-3637 (2026-10-05)** makes the *inverting* edge non-blocking instead of reordering it. The target is acquired with `findByIdForUpdateSkipLocked` (`jakarta.persistence.lock.timeout = -2`) whenever the acquisition would DESCEND on the recalc path, and **unconditionally on the move path**; the ascending recalc edge keeps the ordinary waiting finder (253 of 329 measured second-lock acquisitions are ascending, so skip-locking them would buy spurious defers). A skipped target yields the new `CONTENDED` outcome: the order is **deferred**, not cancelled — nothing written, nothing released — and a `SBDEV-3637 REDIRECT_CONTENDED` WARN is logged. ⚠ **This closes the target-acquisition edge and nothing more.** It does NOT make either path deadlock-free, and the ascending edge still carries a live SU↔SU ABBA against `StockunitBusinessService.transferStockToUnitLoad` (`:202`/`:277`, role-ordered src-then-dst on same-itemdata rows) — closable by always-skip-locking this edge, deliberately left open, proposed for closure at its own site instead |
+| 1 | `ReplenishmentOrderMaintenanceService.redirectSource` (`order.setStockunitId(candidate.stockUnitId)`) | cron recalc, `recalculateForItem`, move-time `reassignOrCancelForMovedStockUnit` | order → current SU → target SU, still **role-ordered, not id-ordered** — but **SBDEV-3637 (2026-10-05)** makes the *inverting* edge non-blocking instead of reordering it. The target is acquired with `findByIdForUpdateSkipLocked` (`jakarta.persistence.lock.timeout = -2`) whenever the acquisition would DESCEND on the recalc path, and **unconditionally on the move path**; the ascending recalc edge keeps the ordinary waiting finder (253 of 329 measured second-lock acquisitions are ascending, so skip-locking them would buy spurious defers). A skipped target yields the new `CONTENDED` outcome: the order is **deferred**, not cancelled — nothing written, nothing released — and a `SBDEV-3637 REDIRECT_CONTENDED` WARN is logged. ⚠ **This closes the target-acquisition edge and nothing more.** It does NOT make either path deadlock-free, and the ascending edge still carries a live SU↔SU ABBA against `StockunitBusinessService.transferStockToUnitLoad` (main method `:250`; source SU lock `:277`, destination SU lock `:353`, role-ordered src-then-dst on same-itemdata rows) — closable by always-skip-locking this edge, deliberately left open, proposed for closure at its own site instead |
 | 2 | `ReplenishorderService.redirectSource(Long, Long)` | web `update`, `updateStockUnit`, `changeSourceStockUnit` | order → both SUs ascending; refuses `state > PROCESSABLE` |
 | ~~3~~ | ~~`MobileReplenishService.switchSourceToUnitLoad`~~ **removed by SBDEV-3638 (merged 2026-10-02, `f839921e`)** | handheld single-UL `GET /v3/replenish/checkSource/{id}/{input}` — **API-only**: no screen dispatches it (screens deleted in mobile-ui `5200dc4`; the dead store actions removed by SBDEV-3608 P11) | order → both SUs ascending (SBDEV-3621) |
 | 4 | `MobileReplenishService.applyExplicitSourceToOrder` | handheld `POST /v3/replenish/multi-unitloads` — **the live handheld flow** (§7) | order → {old SU} ∪ scanned SUs ascending |
@@ -369,17 +369,17 @@ The `Replenishorder.state` field uses `WmsConstants.State` integer constants.
 
 | From | Event | To | Guard | Code path |
 |---|---|---|---|---|
-| — | `calculateOrder` creates order | `PROCESSABLE (300)` | `amount > 0`, source stock available, no duplicate pending order | `ReplenishGeneratorService.calculateOrder:187` |
+| — | `calculateOrder` creates order | `PROCESSABLE (300)` | `amount > 0`, source stock available, no duplicate pending order | `ReplenishGeneratorService.calculateOrder:228` (`PROCESSABLE` set at `:319`) |
 | `PROCESSABLE` | Handheld claims the order on open (`POST …/order/{id}/start`) — **SBDEV-3626 (branch `bugfix/SBDEV-3626-replenish-claim`, pending merge)**; the old uncalled `startOrder` was deleted by SBDEV-3608 | `STARTED (500)`, `operator_id` = caller | Under the row lock: 300 ≤ state < 700; no other user holds it | `MobileReplenishService.startOrder(Long)` |
 | `STARTED` | Holder releases (`POST …/order/{id}/reset`) | `PROCESSABLE (300)`, no operator | Caller is the holder (else `REPLENISH_RESERVED`) | `MobileReplenishService.resetOrder(Long)` |
 | `STARTED` | Claim not stamped for `REPLENISHMENT_CLAIM_TIMEOUT_SECONDS` | `PROCESSABLE (300)`, no operator | Re-checked under the row lock | `ReplenishOrderJob.releaseExpiredReplenishClaims` → `ReplenishOrderJobService.releaseExpiredClaim` |
 | `PROCESSABLE` or `STARTED` | `finishReplenishmentOrderWithoutRefill` completes (reached ONLY via `POST /v3/replenish/multi-unitloads`) | `FINISHED (700)` | Source stock present, destination present, state < `FINISHED`. ~~SBDEV-3561 F8a/F8b refusals~~ (removed by SBDEV-3638, merged 2026-10-02, `f839921e`, with the single-UL finish) are replaced by the `REPLENISH_MISSING_SOURCE` guard: the finish fails closed if the DTO's source stock unit is not the order's | `MobileReplenishService.finishReplenishmentOrderWithoutRefill` |
-| `PROCESSABLE` | Maintenance detects source gone / destination full | `CANCELED (800)` | Shortage ≤ cancel threshold, or no usable source found | `ReplenishmentOrderMaintenanceService.cancelOrder:375` |
+| `PROCESSABLE` | Maintenance detects source gone / destination full | `CANCELED (800)` | Shortage ≤ cancel threshold, or no usable source found | `ReplenishmentOrderMaintenanceService.cancelOrder:400` |
 | `PROCESSABLE` or `STARTED` | `cancelReplenishmentOrder` | `CANCELED (800)` | State < `FINISHED (700)`. **SBDEV-3626 (branch `bugfix/SBDEV-3626-replenish-claim`, pending merge)**: the cron's caller (`ReplenishOrderJobService.cancelReplenishmentOrder`) locks first and skips anything past `PROCESSABLE`, so it never cancels a claim; the web supervisor cancel (`cancelReplenishmentOrderById`) locks first and still cancels a claimed order, logging the holder at WARN | `ReplenishorderService.cancelReplenishmentOrder` |
 
 Note: `PICKED (600)` exists in `WmsConstants.State` but is not used by the replenishment state machine. The state skips from `STARTED (500)` directly to `FINISHED (700)`.
 
-**SBDEV-1714 finish-time audit snapshot (2026-07-20):** at `FINISHED`, `finishReplenishmentOrderInternal` (now `finishReplenishmentOrderWithoutRefill`, SBDEV-3638) now freezes what was moved onto the order — `moved_amount` (= `amountPicked`), `moved_source_unitload_label`, `moved_destination_unitload_label`, `moved_destination_location_name` (§4.1). The source-UL label is captured **before** `transferStockToUnitLoad` because that call re-homes the source stock unit's `unitloadId` in place (full move → destination UL `StockunitBusinessService:346`; partial-to-zero → `Nirwana` `:380/:422`) — reading it afterward would record the wrong label. The closed-record detail (`ReplenishorderService.getReplenishorderDetails`) and the desktop closed/detail list views (`getDetailViewByKeyword`, `getClosedViewByKeyword`) now read these frozen values via `COALESCE(frozen, live)`; `getOpenViewByKeyword` still reads the live join. Forward-only: pre-`V2.2.03` FINISHED rows keep NULL snapshots and degrade to the live join.
+**SBDEV-1714 finish-time audit snapshot (2026-07-20):** at `FINISHED`, `finishReplenishmentOrderInternal` (now `finishReplenishmentOrderWithoutRefill`, SBDEV-3638) now freezes what was moved onto the order — `moved_amount` (= `amountPicked`), `moved_source_unitload_label`, `moved_destination_unitload_label`, `moved_destination_location_name` (§4.1). The source-UL label is captured **before** `transferStockToUnitLoad` because that call re-homes the source stock unit's `unitloadId` in place (full move → destination UL `StockunitBusinessService:447`; partial-to-zero → `Nirwana` `:513`/`:535`) — reading it afterward would record the wrong label. The closed-record detail (`ReplenishorderService.getReplenishorderDetails`) and the desktop closed/detail list views (`getDetailViewByKeyword`, `getClosedViewByKeyword`) now read these frozen values via `COALESCE(frozen, live)`; `getOpenViewByKeyword` still reads the live join. Forward-only: pre-`V2.2.03` FINISHED rows keep NULL snapshots and degrade to the live join.
 
 ### Priority values (`WmsConstants.Priority`)
 
@@ -816,3 +816,4 @@ Each job iteration calls `TenantContext.setCurrentTenant(profile)` before any qu
 | 2026-10-02 | Claude (writer) | **SBDEV-3638** (V2), branch `bugfix/SBDEV-3638-remove-single-ul-replenish-endpoints`, PR pending, NOT merged. Doc pass only: struck the removed handheld single-UL endpoints `GET /v3/replenish/checkSource\|checkAmount\|checkDestination` and what only they reached (`switchSourceToUnitLoad` = re-source writer 3, so the writer count is now three; `finishReplenishmentOrder` + refill; F8a/F8b; the SBDEV-3621 single-UL finish rule and `REPLENISH_FINISH_BLOCKED_BY_RESERVATIONS`; `findIdsByUnitloadId`). The only finish is the private `finishReplenishmentOrderWithoutRefill` via `POST /v3/replenish/multi-unitloads`, guarded by `REPLENISH_MISSING_SOURCE`. Verified against the worktree `.claude/worktrees/wms2-api/SBDEV-3638`. `last_verified` unchanged; nothing else re-derived. |
 | 2026-11-02 | Claude (writer) | **SBDEV-3128** (V2), branch SBDEV-3128 @ `747b9a39`, PR pending, NOT merged. Doc pass: corrected the TL;DR FLA-threshold bullet and the §4 `lowerbound`/`middlebound`/`upperbound` rows (the "default `0`" was the Java field initializer, not what a created FLA gets), added the `bounds_inherited` row, §6 point 5b and the §10 repository rows (all ✓ merged(SBDEV-3128: #601 4643acf5, 2026-11-02)). Nothing else re-derived; `last_verified` not bumped. |
 | 2026-11-06 | Claude (SBDEV-4031 docs lane) | ✓ merged(SBDEV-4031: #637 65444c6b, 2026-11-07): FLA row lock — recalculateOrder/alignment, R3 per-order REQUIRES_NEW, delete(Long)/deleteByUser lock-first, move lock order + re-point, new FLA/replenishorder finders, retired SDR search. Read from branch `bugfix/SBDEV-4031-fla-lock`, not develop. |
+| 2026-11-28 | Claude (cite-sweep lane) | line cites re-synced to wms2-api `origin/develop` @ `650b8679` (1 shifted, 0 gone); historical log-row cites left as written; `last_verified` NOT bumped; + review fixes / exhaustive read: 24 fixed (3 cites + 21 file-line-count values) |

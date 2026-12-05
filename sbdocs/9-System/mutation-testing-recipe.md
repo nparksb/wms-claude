@@ -47,7 +47,7 @@ blind spots.
 **Landed on `origin/develop` 2026-08-25** — nothing to add, the block below is already in
 `v2/wms2-api/pom.xml`. It is not bound to any lifecycle phase, so `mvn test` / `mvn package` are
 unaffected (verified: 0 pitest invocations during `mvn test-compile`). Reproduced on Java 21 /
-Spring Boot 3.5.9 / JUnit 5.12.2. Kept here for reference and for porting to another repo:
+Spring Boot 3.5.9 / JUnit 5.12.2 (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): Spring Boot 4.1.3 / JUnit 6.0.3). Kept here for reference and for porting to another repo:
 
 ```xml
 <plugin>
@@ -83,7 +83,7 @@ Spring Boot 3.5.9 / JUnit 5.12.2. Kept here for reference and for porting to ano
    JVM treats it as an `@argfile` and dies with ``could not open `{argLine}'`` → `MINION_DIED`.
    Because it is skipped, the `--add-opens` flags must be repeated in `<jvmArgs>`.
 2. **`pitest-junit5-plugin` must match the JUnit platform.** This repo is on
-   `junit-jupiter 5.12.2` / `junit-platform 1.12.2`. Plugin **1.2.1 fails** with
+   `junit-jupiter 5.12.2` / `junit-platform 1.12.2` (✓ merged(SBDEV-3172: #706 d218ea61, 2026-11-30): JUnit 6, `junit-jupiter 6.0.3` / `junit-platform 6.0.3`). Plugin **1.2.1 fails** with
    `TestEngine with ID 'junit-jupiter' failed to discover tests` → `UNKNOWN_ERROR`. **1.2.3 works.**
 3. **Compile first.** `mvn test-compile` before the PIT goal, or the pre-scan reports
    `Created 0 mutation test units` and the run fails with "No mutations found".

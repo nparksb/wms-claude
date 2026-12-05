@@ -13,4 +13,4 @@ Hub for **Spring Data REST probe traps**. Moved out of MEMORY.md on 2026-10-15 t
 - [[sdr-search-probe-traps]]: SDR search probe traps
 - [[wms2-sdr-param-conversion-500-is-a-commons-exception]]: SDR param-conversion 500
 - [[wms2-sdr-association-resource-verb-reality]]: SDR association-resource verbs
-- [[sdr-write-verb-probes-400-proves-nothing]]: SDR write 400 proves nothing
+- [[sdr-write-verb-probes-400-proves-nothing]]: SDR write 400 proves nothing (and a non-numeric id 400s before the 405 — probe with a numeric id)

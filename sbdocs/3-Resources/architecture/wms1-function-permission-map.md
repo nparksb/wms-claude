@@ -8,9 +8,12 @@ tags:
   - permissions
   - auth
   - wms1
+reference_only: 2026-11-28
 ---
 
 # WMS v1 — FunctionEnum Permission Map
+
+> **Reference-only (stamped 2026-11-28).** No client runs WMS v1 since the WineCo migration (2026-10-02); v2 is the only fix target. This doc is kept as v1 reference and is **not** on a re-verify cadence any more: treat its `last_verified` date literally, and verify against `v1/wms-api` before relying on a detail. For current behaviour read the `wms2-` counterpart.
 
 **Scope:** Every `FunctionEnum` constant in `v1/wms-api`, the DB model that stores them, how they are checked at runtime, and the default role-to-function assignments seeded at setup.
 

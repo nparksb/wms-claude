@@ -94,8 +94,10 @@ For each service in §0:
 |---|---|
 | v1 unit | `src/test/java/net/aim_ai/wms/unit/service/<ServiceName>UnitTest.java` |
 | v1 integration | `src/test/java/net/aim_ai/wms/service/<ServiceName>IT.java` |
-| v2 unit | `src/test/java/net/aim_ai/wms/unit/service/<ServiceName>UnitTest.java` |
-| v2 integration | `src/test/java/net/aim_ai/wms/service/<ServiceName>IT.java` |
+| v2 unit | `src/test/java/net/siteboss/wms/unit/service/<ServiceName>UnitTest.java` |
+| v2 integration | `src/test/java/net/siteboss/wms/service/<ServiceName>IT.java` |
+
+v2's root package is `net.siteboss.wms` since SBDEV-4228 (`net.aim_ai.wms` before it, and still in v1). On a branch cut before that rename, use the old path.
 
 **Default to unit tests.** Only escalate to integration (Testcontainers) when the acceptance criterion requires real DB state — e.g., testing a native query's result set, testing `@Transactional` rollback, or testing a pessimistic lock race condition.
 
@@ -176,6 +178,8 @@ Run only the new tests:
 ```bash
 cd "$WT" && mvn test -Dtest=<ClassName>#<method1>+<method2> 2>&1 | tail -60
 ```
+
+⚠ `+` separates **methods inside one class** only. Separate **classes** with a comma: `-Dtest='ClassA,ClassB'`. A `+` between classes matches nothing; with `-Dsurefire.failIfNoSpecifiedTests=false` it reports `Tests run: 0` and BUILD SUCCESS (`v2/wms2-api/CLAUDE.md` trap 2). Measured again on SBDEV-3757's gate brief, 2026-11-20. Always confirm the run count and that `target/surefire-reports/` has files for each class.
 
 Classify each result:
 

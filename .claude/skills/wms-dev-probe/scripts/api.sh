@@ -24,12 +24,17 @@ call() {
   local out=(); [ -z "${WMS_DEV_OUT:-}" ] || out=(-o "$WMS_DEV_OUT")
   # WMS_DEV_IF_MATCH=<etag>: send If-Match (SDR optimistic lock, as the web-ui does on sysprop saves).
   # WMS_DEV_HDR_OUT=<file>: dump the RESPONSE headers there (e.g. to read an ETag); stdout is unchanged.
+  # WMS_DEV_CONTENT_TYPE=<media type>: request body type (default application/json), e.g.
+  #   application/json-patch+json for an SDR JSON Patch (SBDEV-3172 AC-4). Restricted to media-type characters
+  #   so it cannot smuggle a second header.
+  local ctype=${WMS_DEV_CONTENT_TYPE:-application/json}
+  case "$ctype" in *[!a-zA-Z0-9.+/-]*) echo "WMS_DEV_CONTENT_TYPE has characters outside [a-zA-Z0-9.+/-]" >&2; return 2;; esac
   local xtra=()
   [ -z "${WMS_DEV_IF_MATCH:-}" ] || xtra+=(-H "If-Match: $WMS_DEV_IF_MATCH")
   [ -z "${WMS_DEV_HDR_OUT:-}" ] || xtra+=(-D "$WMS_DEV_HDR_OUT")
   if [ -n "$B" ]; then
     printf '%s' "$B" | curl -q --proto =https -s --max-time 60 -w '\nHTTP %{http_code}\n' -X "$M" "$WMS_DEV_HOST$P" ${auth[@]+"${auth[@]}"} \
-      -H "X-Tenant-ID: $WMS_DEV_TENANT" -H "facility_code: $WMS_DEV_FACILITY" -H 'Content-Type: application/json' --data-binary @- ${out[@]+"${out[@]}"} ${xtra[@]+"${xtra[@]}"}
+      -H "X-Tenant-ID: $WMS_DEV_TENANT" -H "facility_code: $WMS_DEV_FACILITY" -H "Content-Type: $ctype" --data-binary @- ${out[@]+"${out[@]}"} ${xtra[@]+"${xtra[@]}"}
   else
     curl -q --proto =https -s --max-time 60 -w '\nHTTP %{http_code}\n' -X "$M" "$WMS_DEV_HOST$P" ${auth[@]+"${auth[@]}"} \
       -H "X-Tenant-ID: $WMS_DEV_TENANT" -H "facility_code: $WMS_DEV_FACILITY" ${out[@]+"${out[@]}"} ${xtra[@]+"${xtra[@]}"}
