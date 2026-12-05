@@ -4,7 +4,7 @@ ticket: "SBDEV-4148"
 ticket_url: "https://app.clickup.com/t/868mw9f0v"
 type: "bugfix"
 priority: "high"
-status: "reviewed"
+status: "archived"
 project: [wms2]
 version: "v2"
 target_version: "v2"
@@ -28,7 +28,7 @@ tags: [plan, security, credentials, flyway, sdr, keycloak]
 # SBDEV-4148 — mywms_user legacy MD5 passwords → `KeycloakHasIt`
 
 **Ticket:** [SBDEV-4148](https://app.clickup.com/t/868mw9f0v) · **Tier:** T3 (credential data, Flyway data migration, irreversible) · **Base:** `v2/wms2-api` `origin/develop` @ `042f9a13`
-**Scope:** slice 2 of SBDEV-4133 (its AC-4..6 + register P99). One PR (D4).
+**Scope:** slice 2 of SBDEV-4133 (its AC-4..6 + register P99). Two PRs (D4, revised 2026-11-19 — see §10 D4′).
 **Evidence (cited A§x):** `/Users/np1076/dev/spk/owl/.omc/research/SBDEV-4148-analysis.md`; reviews `SBDEV-4148-critic-r1.md` (ITERATE), `SBDEV-4148-architect-r1.md` (APPROVE WITH CHANGES) — dispositions in §12. No credential value (password, hash, secret sysvalue) or username appears here: counts, shapes and dates only. Seed accounts are named by id.
 
 ## RALPLAN-DR summary (mode: SHORT — T3, one round)
@@ -161,7 +161,7 @@ public static final String KEYCLOAK_HAS_IT = "KeycloakHasIt";
 `isBooleanFlag` shares `normalize`, so its exact match now survives format chars. `SyspropSecrets` keeps `CONTROL_CHARS` (unchanged); its fragment branch calls `isSensitive` (`SyspropSecrets.java:50`), so the HTTP sysvalue mask and the 4133 fence (`SyspropWriteFenceEventHandler.java:61`) inherit the change — only toward **more** masking; the explicit-list branch is unchanged. **Live effect measured (dev, count-only, 2026-11-15):** 17 of 164 `los_sysprop` syskeys contain whitespace, 0 contain non-ASCII, 0 change classification when whitespace is removed. PRD: census added to §5.1 (none expected to flip; a flip would only mask more and make the fence refuse a scope change on that key). **Blind spot (named):** cross-script homoglyphs (e.g. Cyrillic letters) are not folded by NFKD — still logged raw; accepted (debug log, 5 sites).
 
 ### Fix E — Docs
-`⏳ pending-merge(SBDEV-4148)` markers: sysprop catalog `:516,522,526` (both rows "deleted by V2.2.53"); keycloak-role-matrix `:788` §7 (row deleted; was a placeholder); entity report `:136` (password invariant); function-to-docs-map `:222` → this plan; proposals-register P99 → "taken by SBDEV-4148".
+`✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19)` markers: sysprop catalog `:516,522,526` (both rows "deleted by V2.2.53"); keycloak-role-matrix `:788` §7 (row deleted; was a placeholder); entity report `:136` (password invariant); function-to-docs-map `:222` → this plan; proposals-register P99 → "taken by SBDEV-4148".
 
 ### Fix F — Rotation hand-off (D1; DevOps, no code)
 DevOps forces a Keycloak required-action password reset for every name in the captured list (§5.1) that exists in Keycloak, plus seed ids 0/1 if present; names without a Keycloak account (incl. the V2.2.09 system user) are skipped. List out-of-band only. Rotation proceeds from the capture whether or not V2.2.53 has landed on a tenant.
@@ -199,7 +199,7 @@ DevOps forces a Keycloak required-action password reset for every name in the ca
 | `.../util/SensitiveMapRedactor.java` | NFKD + Cc/Cf/Z/M strip |
 | `.../service/WmsConstants.java`, `PrinterController.java`, `SdrFunctionRules.java` | javadoc/comments |
 | `src/main/resources/demo-datasets/meridian/fixtures.sql`, `verify.sql` | sentinel + predicate (one commit) |
-| tests: `integration/schema/UserPasswordSentinelMigrationIT`, `integration/repository/UserPasswordInvariantIT`, `unit/model/UserPasswordInvariantUnitTest` (new); `UserPasswordSerializationTest`, `AccessChainSdrWriteExposureUnitTest`, `SensitiveMapRedactorUnitTest`, `SyspropSecretsUnitTest`, `UserServiceUnitTest` (extend) | |
+| tests: `integration/schema/UserPasswordSentinelMigrationIT`, `integration/repository/UserPasswordInvariantIT`, `unit/model/UserPasswordInvariantUnitTest` (new); `UserPasswordSerializationTest`, `AccessChainSdrWriteExposureUnitTest`, `SensitiveMapRedactorUnitTest`, `SyspropSecretsUnitTest`, `UserServiceUnitTest` (unchanged: its existing `:138` assertion is the AC-8 pin) | |
 | sbdocs (5 docs, Fix E) | markers |
 
 ## 7. Horizontal scalability and v2 constraints (A§9)
@@ -242,8 +242,8 @@ State on develop: **red** (assertion failure today) or **pin** (green today; mut
 | AC-8 | **pin** | `UserServiceUnitTest` existing assertion on the returned user (`:138`; `userRepository.save` is stubbed with `thenAnswer` at `:121,155`, no captor) kept on the literal. `UserService.create/createOrReuseUser` take no password parameter (`:87,:135`) | after Fix B: change the field initializer, or re-add `user.setPassword("other")` in `insertUserAndLocation` (mock repo → no callback) | existing assertion |
 | AC-9a | **pin** | `AccessChainSdrWriteExposureUnitTest#userCollectionIsReadOnly` — `assertNoWrites(aggregate(User.class, COLLECTION), …)` via full config (loop masks it) | remove User from `SDR_WRITE_WITHDRAWN` **and** delete the block | add `.as("/v3/user collection must not accept POST — it can carry a password")` (default `assertNoWrites` text at `:113-119` names the access chain) |
 | AC-9b | red | `#userBlocksAreReadOnlyWithoutTheLoop` — fresh `ExposureConfiguration`, mocked `RepositoryRestConfiguration`, reflectively invoke **only** `RestConfiguration#configureAccessChainMembershipWriteExposure` (`:200-293`; it only calls `config.getExposureConfiguration()`, so a lenient mock suffices), assert no writes on User COLLECTION, ITEM, and `groups` association through **new overloads `aggregate(ExposureConfiguration, …)` / `association(ExposureConfiguration, …)`** — the existing helpers (`:86-111`) call `configuredExposure()` (`:76-84`), which runs the full config incl. the loop, and would make this test vacuous | delete the new block with the loop untouched | "User %s writable without the SDR_WRITE_WITHDRAWN loop" |
-| AC-10 | mixed | `SensitiveMapRedactorUnitTest` (assert via `redactedToString`): `#formatCharacterInsideKeyIsMasked` (U+200B, U+FEFF) **red**; `#controlCharacterInsideKeyIsMasked` (U+0000, U+0001) **red**; `#unicodeSpaceAndFullwidthKeyIsMasked` (NBSP inside key, fullwidth key) **red**; `#booleanFlagExemptionSurvivesFormatCharacter` — Boolean half **red** (exact match misses U+200B, so masked today), String half **pin**; `#surroundingWhitespaceAndCaseStillMasked` **pin** (`contains` ignores padding); `#combiningMarkAfterFragmentStillMasked` (`token`+U+0303, `password`+U+0307) **pin** (masked today) | remove the Cc/Cf strip → first two red; remove `\p{Z}`/NFKD → third red; String-half pin: exempt all values for the flag key; combining-mark pin: NFKC instead of NFKD, or drop `\p{M}` from the strip | "key %s logged unmasked" / "boolean flag %s wrongly masked" / "combining mark after fragment unmasked key %s" |
-| AC-11 | **pin** | `SyspropSecretsUnitTest#isSecret_combiningMarkAfterFragmentStaysSecret` — `MY_PASSWORD`+U+0307 and `API_TOKEN`+U+0303 → `isSecret` true (true today) | NFKC instead of NFKD, or drop `\p{M}` from the redactor strip | "syskey %s lost secret classification" |
+| AC-10 | mixed | `SensitiveMapRedactorUnitTest` (assert via `redactedToString`): `#formatCharacterInsideKeyIsMasked` (U+200B, U+FEFF) **red**; `#controlCharacterInsideKeyIsMasked` (U+0000, U+0001) **red**; `#unicodeSpaceAndFullwidthKeyIsMasked` (NBSP inside key, fullwidth key) **red**; `#booleanFlagExemptionSurvivesFormatCharacter` — Boolean half **red** (exact match misses U+200B, so masked today), String half **pin**; `#surroundingWhitespaceAndCaseStillMasked` **pin** (`contains` ignores padding); `#combiningMarkAfterFragmentStillMasked` (`token`+U+0303, `password`+U+0307) **pin** (masked today) | remove the Cc/Cf strip → first two red; remove `\p{Z}`/NFKD → third red; String-half pin: exempt all values for the flag key; combining-mark pin: NFKC instead of NFKD (a mark AFTER the fragment matches with or without `\p{M}`, so that mutant needs `#combiningMarkInsideFragmentIsMasked` — `pa`+U+0301+`ssword`, `p`+U+00E1+`ssword` — added in 21a3878e) | "key %s logged unmasked" / "boolean flag %s wrongly masked" / "combining mark after fragment unmasked key %s" |
+| AC-11 | **pin** | `SyspropSecretsUnitTest#isSecret_combiningMarkAfterFragmentStaysSecret` — `MY_PASSWORD`+U+0307 and `API_TOKEN`+U+0303 → `isSecret` true (true today) | NFKC instead of NFKD; dropping `\p{M}` is killed by `#isSecret_combiningMarkInsideFragmentStaysSecret` (21a3878e) | "syskey %s lost secret classification" / "combining mark inside fragment hid syskey %s" |
 
 **AC-6 mechanics.** `BasePostgresIntegrationTest:61` is class-level `@Transactional("tenantTransactionManager")` and rolls back; IDs are SEQUENCE so INSERT waits for flush. **Never use the injectable `JdbcTemplate` here:** in the Postgres lane it is `PostgresTestSupportConfig.java:98-104`, a separate autocommit `DriverManagerDataSource` — it cannot see the test transaction's flushed rows, and its inserts commit and leak into the shared container (precedent warning `ReturnAdviceAutoReceiveIntegrationTest.java:68`). Instead, **both the legacy-row insert and every read-back go through `entityManager.createNativeQuery(...)`**, which runs on the EntityManager's connection inside the test transaction: it sees flushed rows and is rolled back with the test. Legacy insert: `INSERT INTO mywms_user (id, …, password, client_id, version) VALUES (nextval('seqentities'), …, '<non-sentinel, non-hash>', 0, 0)` with a unique probe name. Every save is `userRepository.saveAndFlush(...)` followed by `entityManager.clear()` before the read-back, so the read hits the DB row, not the L1 cache.
 | Method | Setup → assert | Mutant → red, and why the kill is attributable | Message |
@@ -291,7 +291,8 @@ Run counts with `/Users/np1076/dev/spk/owl/.claude/skills/wms-dev-probe/scripts/
 - **D1** DevOps forces Keycloak reset for every affected username still in Keycloak + seed ids 0/1; list out-of-band only.
 - **D2** Entity rule + User-specific SDR collection block independent of the loop; fix stale javadoc; `userCollectionIsReadOnly`.
 - **D3** WineCo PRD measurement is a §5.1 prerequisite before PRD deploy and rotation.
-- **D4** One PR.
+- **D4** ~~One PR.~~ **Superseded 2026-11-19 by D4′.**
+- **D4′** (Nam 2026-11-19, from security review M1) **Two PRs.** PR 1 = Fixes B–E (entity rule, SDR block, redactor, demo fixtures), mergeable any time. PR 2 = Fix A (V2.2.53 + `UserPasswordSentinelMigrationIT` + the backfill-script guard) merges to `develop` **only after** the §5.1 capture sign-off is posted for every tenant on every PRD deployment. Reason: Flyway runs at boot on every active tenant and prod promotion is not CI-gated, so a release-notes HOLD fails open; a merge gate fails closed because merges happen only on Nam's request. The §5.1 HOLD line stays as a second layer.
 - **N1** Capture the rotation list before migrating (chosen over an audit table); rotation proceeds from the captured list.
 - **N2** DB CHECK deferred → P101. **N3** Predicate `IS DISTINCT FROM 'KeycloakHasIt'`.
 
@@ -365,3 +366,50 @@ Run counts with `/Users/np1076/dev/spk/owl/.claude/skills/wms-dev-probe/scripts/
 | Critic L5 — V2.2.51 query text | Fixed §5.1: both count queries inlined |
 | Critic L6 — dev syskey census | Fixed §4 Fix D: dev 17/164 whitespace, 0 non-ASCII, 0 reclassified; PRD → §5.1 |
 | Architect r3 L1 — merge-path read-back must use the returned entity's id | Fixed AC-6 merge row: read back by the id `saveAndFlush` returns, or by the probe name |
+
+## 12a. Implementation Status (2026-11-19)
+
+| PR | Branch | Tip | Reviewed SHA | Suite (unit / IT) | State |
+|---|---|---|---|---|---|
+| [wms2-api#682](https://github.com/SiteBossInc/wms2-api/pull/682) (1/2: Fix B–E) | `feature/SBDEV-4148-mywms-user-md5-cleanup` | a9b8e31b | dbb381ae | 10,550/0/0/1 · 1,336/0/0/22 | open, mergeable on request |
+| [wms2-api#683](https://github.com/SiteBossInc/wms2-api/pull/683) (2/2: Fix A V2.2.53 + backfill guard) | `feature/SBDEV-4148-v2.2.53-md5-migration` | 88232b81 | a467f08c | 10,520/0/0/1 · 1,335/0/0/22 | open, ⛔ **HOLD** until DevOps capture sign-off for every PRD tenant (§5.1) |
+
+- On each branch, the only commit after the reviewed SHA is a conflict-free merge of origin/develop 2693d992 (#680, #681). The suite was re-run on that merge.
+- ClickUp moved to `pr submitted`. Backup branch `backup/SBDEV-4148-onepr-21a3878e` is kept until archive.
+- Open external items:
+  - WineCo PRD measurement (§5.1 step 1).
+  - DevOps capture, then reset (steps 2 and 6).
+  - P101.
+- **2026-11-19:** #682 merged as **ba44d10b**.
+  - Pinned to a9b8e31b; no conflicts.
+  - PR check `test` passed. Develop run 44432879689 passed.
+  - Dev serves `develop-ba44d10b`.
+  - #683 is held: Nam re-confirmed the gate after #682 merged.
+  - The `✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19)` markers stay until #683 merges.
+- **2026-11-19: #683 merged as 2b05536c. Nam overrode the DevOps capture gate on 2026-11-19 by asking for the merge before a sign-off was posted.**
+  - Re-graded on develop ba44d10b by merging develop into the branch, with no conflicts.
+  - Merge review APPROVE (`.omc/research/SBDEV-4148-merge683-review.md`). Its Lows were fixed in 1f5aee8a, 81ea8589, 6e2d5804 and 8064863d, each with a scoped re-review (fix-review / -2 / -3: APPROVE).
+  - The PR check passed on 8064863d. Develop run 44441418512 passed, and dev serves `develop-2b05536c`.
+- **Dev manual tests (2026-11-19):**
+  - **M1 ✅** Before: 98 total / 86 non-sentinel / 2 dead keys / head 2.2.52. The plan said 100; dev had 98 at test time. After: 98 / 0 / 0, and 2.2.53 succeeded.
+  - **M2 ✅** `POST /v3/user/create` stored the probe user with the sentinel; the response had no `password`. Cleanup:
+    - WMS row deleted through `/v3/user/delete`.
+    - Probe Location deleted (1 row).
+    - Snapshot diff of `mywms_user` and `location`: restored.
+    - **Residue:** Keycloak account `sbdev4148-probe1` on the dev realm. `deleteUserByUsername` answered 403 (needs sb_admin).
+  - **M3 ✅** `POST /v3/user` returned 405 and the total stayed 98. Control: `GET /v3/user` returned 200, with no `password` field in the body.
+  - **M4 ⏸** `meridiandemo` has is_demo = true (warehouses mdle, mdlw), but demo-reset needs a master-realm `create-realm` token that the probe kit cannot obtain.
+  - **M5** n/a (dev-infeasible, as planned).
+- **2026-11-19:** ticket moved to `on dev`.
+  - AC-2, AC-4 and AC-5 ticked.
+  - AC-1 (WineCo) and AC-3 (rotation) struck, moved to **SBDEV-4173** (DevOps) at Nam's decision. SBDEV-4173 also carries the capture-before-PRD-deploy gate and the dev probe Keycloak account.
+
+> **Archived 2026-11-19.** Both PRs are on dev: #682 ba44d10b and #683 2b05536c.
+> Open-item dispositions:
+> - The WineCo measurement, the rotation capture before the PRD deploy, the Keycloak reset and the dev probe account: **SBDEV-4173**.
+> - DB CHECK: **P101**. P98 and P100: proposals register.
+> - V1.0.04 seeds: converted by V2.2.53 (R5).
+> - M4 demo reset (needs a master-realm token): owner Nam.
+>
+> Implementation worktrees removed 2026-11-19: wms2-api/SBDEV-4148 and wms2-api/SBDEV-4148-migration. Local backup branch `backup/SBDEV-4148-onepr-21a3878e` deleted (superseded by the split).
+> No acceptance script (T3 plan opted out).

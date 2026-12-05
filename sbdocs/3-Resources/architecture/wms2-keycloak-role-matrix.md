@@ -787,6 +787,8 @@ The only HTTP-path-level authority enforcement lives in `SecurityConfiguration.j
 
 ## 7. Service-Account Role — `KEYCLOAK_API_USER`
 
+> ✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19): the `KEYCLOAK_API_USER` sysprop had **no reader** in `src/main` and held only the V2.2.00 placeholder on every measured DB; V2.2.53 deletes the row. The "Used by" list below describes the intended role, not live code. Keycloak service-account credentials live in the landlord `tenant_auth_configuration`. See [SBDEV-4148](../../1-Projects/wms2/plan/SBDEV-4148-mywms-user-legacy-md5-password-cleanup.md).
+
 Defined as a sysprop (see [wms2-sysprop-catalog.md](../data-dictionary/wms2-sysprop-catalog.md) §9). Used by:
 
 - WMS → OMS calls (OMS-side identity)

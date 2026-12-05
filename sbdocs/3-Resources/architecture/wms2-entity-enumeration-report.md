@@ -133,7 +133,7 @@ All in `net.aim_ai.wms.model` (flat package, no sub-packages). The 4 landlord en
 | Unitload | `src/main/java/net/aim_ai/wms/model/Unitload.java` |
 | UnitloadRecord | `src/main/java/net/aim_ai/wms/model/UnitloadRecord.java` |
 | UnitloadType | `src/main/java/net/aim_ai/wms/model/UnitloadType.java` |
-| User | `src/main/java/net/aim_ai/wms/model/User.java` |
+| User | `src/main/java/net/aim_ai/wms/model/User.java` — ✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19): `password` always holds `KeycloakHasIt` (`User.KEYCLOAK_HAS_IT`; `@JsonIgnore`, field default, `@PrePersist`/`@PreUpdate` callback, the codebase's first JPA lifecycle callback); V2.2.53 converted the legacy MD5 rows |
 | UserFunction | `src/main/java/net/aim_ai/wms/model/UserFunction.java` |
 | UserGroup | `src/main/java/net/aim_ai/wms/model/UserGroup.java` |
 | UserGroupUser | `src/main/java/net/aim_ai/wms/model/UserGroupUser.java` |

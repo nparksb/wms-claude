@@ -25,11 +25,10 @@ See also: [vault index](../../../INDEX.md) · [plan template](../../../9-System/
 <!-- BEGIN GENERATED: plan-inventory -->
 <!-- Generated from frontmatter by sbdocs/9-System/scripts/plan-inventory.py. Do not edit by hand; re-run it after adding, archiving or re-statusing a plan. -->
 
-**54 plan file(s) on disk**, newest `updated` first. 3 without frontmatter (flagged ⚠).
+**53 plan file(s) on disk**, newest `updated` first. 3 without frontmatter (flagged ⚠).
 
 | Plan | Ticket | Type | Status | Priority | Updated |
 |---|---|---|---|---|---|
-| [SBDEV-4148-mywms-user-legacy-md5-password-cleanup.md](SBDEV-4148-mywms-user-legacy-md5-password-cleanup.md) | SBDEV-4148 | bugfix | reviewed | high | 2026-11-16 |
 | [SBDEV-4107-concurrent-assignment-races-lock-the-wrong-row.md](SBDEV-4107-concurrent-assignment-races-lock-the-wrong-row.md) | SBDEV-4107 | bugfix | on dev — #665 fd712d7a | normal | 2026-11-11 |
 | [SBDEV-4007-club-run-async-resumable-job.md](SBDEV-4007-club-run-async-resumable-job.md) | SBDEV-4007 | feature | on dev — wms2-api #622 57147d50 + wms2-web-ui #197 9d9d3845 (2026-11-06); P3 dropped; dev… | normal | 2026-11-07 |
 | [SBDEV-4002-adjustment-alert-audience.md](SBDEV-4002-adjustment-alert-audience.md) | SBDEV-4002 | feature | on dev — #615 08113d9f |  | 2026-11-07 |

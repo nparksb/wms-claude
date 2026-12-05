@@ -513,17 +513,17 @@ Regexes matched against scanned barcodes.
 | `KEYCLOAK_SERVER_URL` | Keycloak base URL |
 | `KEYCLOAK_REALM` | Keycloak realm name |
 | `KEYCLOAK_CLIENT` | Client ID |
-| `KEYCLOAK_API_USER` | Service-account username |
+| `KEYCLOAK_API_USER` | Service-account username. ✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19): row deleted by V2.2.53 (no reader; the constant stays in `SECRET_SYSKEYS` for backfilled/onboarded DBs that still carry it) |
 | `KEYCLOAK_OMS_USER_PREFERRED_SCHEMA` | Used when provisioning OMS users |
 | `KEYCLOAK_OMS_USER_GROUP` | OMS user group binding |
 | `OMS_API_USER` | OMS-side service account, `user/password` form — split on the first `/` and sent as HTTP Basic auth on every OMS call (`HttpRestService.java:151-153`) |
 | `SYSTEM_OMS_NAME` | OMS instance identifier (read per call via `SyspropService.getOmsInstanceName()`, `SyspropService.java:407`) |
 | `SYSTEM_WMS_NAME` | WMS instance identifier (`SyspropService.getWmsInstanceName()`, `:411`) |
-| `WMS_LOGIN_SECRET` | Legacy login secret (pre-Keycloak paths). ⚠ No live reader |
+| `WMS_LOGIN_SECRET` | Legacy login secret (pre-Keycloak paths). ⚠ No live reader. ✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19): row deleted by V2.2.53 (no reader; the constant stays in `SECRET_SYSKEYS` for backfilled/onboarded DBs that still carry it) |
 
 ### 9.1 Secret sysprops: masked on every HTTP read ✓ merged(SBDEV-4133: #678 042f9a13, 2026-11-15)
 
-`WmsConstants.SystemProperty.SECRET_SYSKEYS` = `OMS_API_USER`, `WMS_LOGIN_SECRET`, `KEYCLOAK_API_USER`, `CUPS_SERVER_ADDRESS_PASSWORD` (the last kept as a literal until V2.2.52 is on every tenant). `util.SyspropSecrets.isSecret(syskey)` = on that list **OR** `SensitiveMapRedactor.isSensitive(syskey)` (fragment rule, so a future `*_PASSWORD` / `*_TOKEN` key is covered; the two `*_API_USER` keys need the list). The rule is keyed on **syskey**, never groupname.
+`WmsConstants.SystemProperty.SECRET_SYSKEYS` = `OMS_API_USER`, `WMS_LOGIN_SECRET`, `KEYCLOAK_API_USER`, `CUPS_SERVER_ADDRESS_PASSWORD` (the last kept as a literal until V2.2.52 is on every tenant). `util.SyspropSecrets.isSecret(syskey)` = on that list **OR** `SensitiveMapRedactor.isSensitive(syskey)` (fragment rule, so a future `*_PASSWORD` / `*_TOKEN` key is covered; the two `*_API_USER` keys need the list). The rule is keyed on **syskey**, never groupname. ✓ merged(SBDEV-4148: #682 ba44d10b, #683 2b05536c, 2026-11-19): V2.2.53 deletes the `WMS_LOGIN_SECRET` and `KEYCLOAK_API_USER` rows; both stay on the list. `SensitiveMapRedactor.normalize` (the fragment branch) now folds NFKD and strips Cc/Cf/Z/M characters before matching, so `isSecret` only ever masks more.
 
 - **Reads.** The value shows as `***REDACTED***` on `GET /v3/system/searchSystemByGroupname/{group}` (DTO mask in `SyspropService.getSystemByGroupname`) and on every Jackson write of a `Sysprop` (`@JsonSerialize(using = SysvalueMaskingSerializer.class)` on the field): SDR `/v3/sysprop`, `/{id}`, every `search/find*`, the SDR PUT 200 body, and the MVC `/v3/systemProperty/{create,updateValue,updateClient}` echoes. `Sysprop.getSysvalue()` stays raw for Java callers (printLabel, `HttpRestService`, the `sysprops` cache).
 - **Withdrawn.** SDR `search/findSysvalueBySyskey` and `search/findSysvalueByClientIdAndSyskey` are `exported = false` (404); `SyspropService.getSysvalue` still calls the first in-process.
