@@ -17,6 +17,8 @@ tags: [report, clickup, tracking, priorities, triage]
 - **Sheet:** OWL Development, tab *Develop* (`gid=528515007`), spreadsheet id `1Qn0hgrcGGumXSj1yvZf4z-OvunInoZoBfIVyJ_ID9Oo`
 - **Columns:** C Date · D Branch (used in practice for blockers / notes) · E Task · F Status · G Title · H Note · **J Priority (new)**
 
+> **Re-sorted 2026-12-06.** Data rows 2–580 of the *Develop* tab were sorted by Status (F) A→Z, then Date (C) ascending. Whole rows moved together, all columns included, and no cell values changed. No formulas were present. The 5 rows with a blank status are now at the bottom. Row numbers in this report refer to the order **before** the sort, unless a line says otherwise.
+
 ---
 
 ## 1. What was changed in the sheet
@@ -26,7 +28,7 @@ tags: [report, clickup, tracking, priorities, triage]
 | **Status (F)** set to the ClickUp status | 509 | Every row whose Task is a ticket id. Written in upper case: `OPEN`, `IN DEVELOPMENT`, `PR SUBMITTED`, `PENDING`, `BLOCKED`, `ON DEV`, `ON QA`, `ON PROD`, `CLOSED`. Replaced the old free-text values (`DEPLOYED`, `WIP`, `DONE`, `Ready to Deploy`, `ON DEV ---`, `Ask Reo for this`, …) |
 | **Title (G)** filled where it was empty | 27 | Taken from the ClickUp task name |
 | **Priority (J)** added | 54 values + header | Only tickets that still need action carry a value; ON DEV / ON PROD / CLOSED rows are blank |
-| Not touched | — | Date, Branch, Note, rows with no ticket, and column I (row 19 holds an old note, "Pull from RC") |
+| Not touched | — | Date, Branch, Note, rows with no ticket, and column I (one old note, "Pull from RC": row 19 at sync time, row 22 after the 2026-12-06 sort) |
 
 **Coverage:** 579 data rows. 563 distinct tickets (561 well-formed plus 2 typos). All 563 were found in ClickUp, and none were missing.
 
@@ -73,7 +75,7 @@ Two of its open acceptance criteria were checked later the same day (read-only, 
 | SBDEV-3673 | Open | On PRD, the `public` schema grants CREATE to PUBLIC on all 5 v2 DBs (a devops grant fix) |
 | SBDEV-4173 | Open, high | Capture the `mywms_user` rotation list **before** the V2.2.53 PRD deploy. It gates SBDEV-4148 reaching PRD |
 | SBDEV-3754 | Open | A large BOL close can never confirm: `finishedShipping` runs synchronously per chunk. Pairs with 4073 |
-| SBDEV-4073 | In development | BOL chunks of 40 sit under the OMS async threshold of 50. The PRD fix is configuration (sysprop 60), not code |
+| SBDEV-4073 | In development → **on dev (2026-12-06)** | BOL chunks of 40 sit under the OMS async threshold of 50. The PRD fix is configuration (sysprop 60), not code. P103 (OMS Error Log report) merged to OMS `develop` 2026-11-20 (PR #1028); its DEV Error Log check is still open |
 | SBDEV-3740 | In development | Close WineCo's 37 pending cancellation reversals on the floor |
 
 ### NOW: business decision needed (5)
